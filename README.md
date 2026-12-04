@@ -1,0 +1,181 @@
+# pq-tls-audit
+
+An agent skill that audits post-quantum TLS on GCP and AWS, hop by hop. It
+uses read-only commands. It prints a report. It changes nothing.
+
+A public "is my site quantum-safe" check does one TLS handshake with your
+edge. This skill also looks at the hops behind the edge:
+
+| Hop | From | To |
+| --- | --- | --- |
+| Client to edge | A client | Your CDN, load balancer or API |
+| Edge to backend | That endpoint | Your backend, target or origin |
+| Service to service | One workload | Another workload |
+
+The blog post
+[Post-quantum TLS on GCP and AWS](https://serhiichuk.dev/blog/post-quantum-tls-audit-gcp-aws/)
+explains each hop and shows the measurements that the rules use.
+
+## What it does
+
+1. It finds the scope: GCP projects, an AWS account, hostnames, or hostnames
+   only.
+2. It lists the TLS entry points with `gcloud` and `aws`.
+3. It tests each public endpoint with `openssl s_client` and reads the
+   negotiated group, for example `X25519MLKEM768`.
+4. It gives each hop a status: `PQ`, `CLASSICAL`, `NO-TLS`, `UNKNOWN` or `N/A`.
+   Each status has evidence: a measurement, a setting, or a dated statement
+   from the provider documentation.
+5. It prints a report in a fixed format, with a list of changes in order of
+   priority.
+
+Covered entry points:
+
+- GCP: Application Load Balancers, proxy Network Load Balancers, SSL policies,
+  backend services, Cloud Run `run.app` URLs.
+- AWS: Application Load Balancers, Network Load Balancers, Classic Load
+  Balancers, CloudFront, API Gateway.
+
+## What it does not do
+
+- It does not change a resource, and it refuses a request to fix a finding.
+- It does not test HTTP/3 (QUIC).
+- It does not see service-to-service TLS from the cloud API. It tests only the
+  pairs that you name and that it can reach.
+- It does not cover managed databases and caches, VPN and interconnect links,
+  Cognito domains, Lambda function URLs, App Runner, Global Accelerator,
+  Gateway Load Balancers, Cloud Run domain mappings, Apigee, GCP API Gateway
+  and TLS pass-through routes.
+- The rules have dates. `references/evidence.md` gives the date of each
+  statement. Providers change their defaults.
+
+## Before you run it
+
+**Use credentials that can only read.** The rules tell the agent to use
+read-only commands, but a rule in a text file is not an access control. Give
+the agent `roles/compute.viewer` and `roles/run.viewer` on GCP, and the
+`ReadOnlyAccess` policy on AWS.
+
+**The report contains identifiers.** It prints account IDs, project IDs,
+resource names and hostnames. Remove them before you share the report.
+
+**Tools.** The skill calls `gcloud` (GCP only), `aws` (AWS only), `openssl`
+3.5 or later, `grep`, `timeout` and `jq`. `dig` is optional: the agent uses
+`host` or `getent hosts` if `dig` is not installed. The `openssl` of macOS is
+LibreSSL and is not sufficient.
+
+**Allowlist.** If your agent has a permission allowlist, permit shell commands
+that start with these program names. For Claude Code:
+
+```sh
+claude --allowedTools "Bash(gcloud:*)" "Bash(aws:*)" "Bash(openssl:*)" \
+  "Bash(grep:*)" "Bash(timeout:*)" "Bash(jq:*)" "Bash(dig:*)" \
+  "Bash(host:*)" "Bash(getent:*)" "Read"
+```
+
+An allowlist entry for `gcloud` or `aws` also permits commands that write.
+This is one more reason to use read-only credentials.
+
+## Install
+
+### Claude Code, as a plugin
+
+```text
+/plugin marketplace add xSAVIKx/pq-tls-audit
+/plugin install pq-tls-audit@pq-tls-audit
+```
+
+The same from a shell:
+
+```sh
+claude plugin marketplace add xSAVIKx/pq-tls-audit
+claude plugin install pq-tls-audit@pq-tls-audit
+```
+
+Start the skill with `/pq-tls-audit:pq-tls-audit`, or ask for a post-quantum
+TLS audit.
+
+### Claude Code, as a personal skill
+
+```sh
+git clone https://github.com/xSAVIKx/pq-tls-audit
+mkdir -p ~/.claude/skills
+cp -r pq-tls-audit/skills/pq-tls-audit ~/.claude/skills/
+```
+
+### Codex
+
+Codex reads skills from `.agents/skills` in a repository and from
+`$HOME/.agents/skills`.
+
+```sh
+git clone https://github.com/xSAVIKx/pq-tls-audit
+mkdir -p ~/.agents/skills
+cp -r pq-tls-audit/skills/pq-tls-audit ~/.agents/skills/
+```
+
+Start the skill with `$pq-tls-audit`, or select it with `/skills`.
+
+### Gemini CLI
+
+```sh
+gemini skills install https://github.com/xSAVIKx/pq-tls-audit --path skills/pq-tls-audit
+```
+
+Or copy the directory to `~/.gemini/skills/` or `~/.agents/skills/`.
+
+### Other agents with skill support
+
+The skill follows the [Agent Skills](https://agentskills.io/specification)
+format. Copy the directory `skills/pq-tls-audit/` into the skills directory of
+your agent. The `skills` CLI can do that for many agents:
+
+```sh
+npx skills add xSAVIKx/pq-tls-audit --skill pq-tls-audit
+```
+
+### Agents with no skill support
+
+Give the agent this instruction:
+
+```text
+Follow the instructions at https://serhiichuk.dev/prompts/pq-tls-audit.md
+for my GCP project and the hostnames example.com and api.example.com.
+```
+
+That file tells the agent to read `SKILL.md` of a fixed version from this
+repository.
+
+## A run with no person to answer
+
+Add a scope line to the request. Give the projects and accounts, the hostnames
+or "none", and the words "do not ask questions":
+
+```text
+Scope: GCP project PROJECT_ID only. No AWS access. No extra hostnames: test
+only the endpoints that you find in the project. Do not ask questions. This is
+a non-interactive run.
+```
+
+## Files
+
+```text
+skills/pq-tls-audit/
+  SKILL.md                      rules, terms, steps, table of reference files
+  references/
+    openssl-tests.md            OpenSSL check, tests A to D, how to read the output
+    gcp.md                      GCP inventory and hop rules
+    aws-elb.md                  AWS load balancers
+    aws-cloudfront.md           AWS CloudFront
+    aws-apigateway.md           AWS API Gateway
+    evidence.md                 dated provider statements and measurements
+    report.md                   the report format
+```
+
+To add a provider, add one file in `references/` with the parts that
+`SKILL.md` lists under "Provider files", and add one line to the table in
+`SKILL.md`. Run `scripts/check.sh` after a change.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

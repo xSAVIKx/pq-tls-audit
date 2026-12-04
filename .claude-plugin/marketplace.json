@@ -1,0 +1,15 @@
+{
+  "name": "pq-tls-audit",
+  "description": "The pq-tls-audit skill: a read-only audit of post-quantum TLS on GCP and AWS.",
+  "owner": {
+    "name": "Yurii Serhiichuk",
+    "url": "https://serhiichuk.dev"
+  },
+  "plugins": [
+    {
+      "name": "pq-tls-audit",
+      "source": "./",
+      "description": "Read-only audit of post-quantum TLS (ML-KEM) on GCP and AWS, hop by hop."
+    }
+  ]
+}
