@@ -71,8 +71,13 @@ If the endpoint is an IP address with no hostname, remove `-servername HOST`.
 
    ```sh
    timeout 30 openssl s_client -connect HOST:443 -servername HOST </dev/null 2>/dev/null \
-     | openssl x509 -noout -text | grep -E 'Signature Algorithm|Public Key Algorithm'
+     | openssl x509 -noout -text | grep -e 'Signature Algorithm' -e 'Public Key Algorithm'
    ```
+
+To make the output of a test shorter, you can add a pipe into `grep` with
+one `-e` for each text, for example
+`grep -e 'Negotiated TLS1.3 group' -e 'Peer Temp Key' -e 'Cipher is' -e 'Protocol' -e 'alert' -e 'closed'`.
+Do not put the character `|` in a `grep` pattern (rule 10 of `SKILL.md`).
 
 A test completes only when the line `New, ..., Cipher is ...` has a cipher
 name. A test does not complete when the line is
@@ -151,7 +156,7 @@ rows.
 
 | Trap ID | Condition | Priority |
 | --- | --- | --- |
-| `EDGE-NOT-YOURS` | The tested endpoint belongs to a third party. | P1 |
+| `EDGE-NOT-YOURS` | The tested endpoint belongs to a third party. The change: find the origin of that third party and do the audit of it. | P1 |
 | `TLS12-ACCEPTED` | The endpoint accepts a TLS version older than 1.3. | P3 |
 | `CERT-CLASSICAL` | The certificate uses RSA or ECDSA. | P3 |
 

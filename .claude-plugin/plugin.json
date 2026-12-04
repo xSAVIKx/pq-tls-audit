@@ -1,6 +1,6 @@
 {
   "name": "pq-tls-audit",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Read-only audit of post-quantum TLS (ML-KEM) on GCP and AWS, hop by hop: client to edge, edge to backend, service to service.",
   "author": {
     "name": "Yurii Serhiichuk",

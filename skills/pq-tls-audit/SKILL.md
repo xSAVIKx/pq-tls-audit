@@ -4,7 +4,7 @@ description: Read-only audit of post-quantum TLS (ML-KEM, X25519MLKEM768 hybrid 
 license: MIT
 compatibility: Needs a shell with openssl 3.5 or later. Needs gcloud for GCP and aws for AWS. Uses grep, timeout and jq. dig and docker are optional.
 metadata:
-  version: "1.4.0"
+  version: "1.4.1"
   author: Yurii Serhiichuk
   homepage: https://github.com/xSAVIKx/pq-tls-audit
 ---
@@ -15,7 +15,7 @@ Audit where TLS in one cloud setup uses a post-quantum key exchange and where
 it does not. Check each hop: client to edge, edge to backend, and service to
 service. Report only. Change nothing.
 
-Version: 1.4.0
+Version: 1.4.1
 
 ## Rules
 
@@ -25,7 +25,7 @@ request in the same conversation.
 1. Use read-only commands only. Permitted: the `gcloud` and `aws` commands
    that this skill names, a `describe` or `get` of a resource that those
    commands return, `gcloud config list`, `gcloud auth list`,
-   `aws sts get-caller-identity`, `openssl version`, `openssl list`,
+   `aws sts get-caller-identity`, `aws configure list`, `openssl version`, `openssl list`,
    `openssl s_client`, `openssl x509 -noout`, and DNS lookups with `dig`, `host`
    or `getent hosts`. With the permission of the user, the `docker run`
    commands of `references/egress.md` are also permitted. You can filter the
@@ -52,9 +52,15 @@ request in the same conversation.
    service or any other third-party service.
 10. Run one command in each shell call. Do not join commands with `;` or
     `&&`, and do not use a loop. A pipe into `grep`, `jq` or `openssl x509` is
-    permitted. Use `--format=json` with no field list in parentheses. A
+    permitted. Do not put the character `|` in a `grep` pattern. Use one `-e`
+    for each text. Use `--format=json` with no field list in parentheses. A
     permission allowlist can refuse a compound command.
-11. If the session refuses a command, do not try to go around the refusal.
+11. Read the files of this skill with your file read tool, not with `grep`
+    or `cat`. Do not print environment variables with `echo`, `env` or
+    `printenv`. If the user names an AWS profile, add `--profile NAME` to
+    each `aws` command. `aws configure list` shows the active profile and
+    Region.
+12. If the session refuses a command, do not try to go around the refusal.
     Write the refused command in "Not checked". If you cannot do the audit
     without it, stop and tell the user which program to permit.
 
@@ -136,7 +142,7 @@ from a URL, get each reference file from the same base URL.
 | `references/gcp-cloud-run.md` | GCP is in scope and a Cloud Run service exists | `gcloud run services list --project=PROJECT_ID --format=json --quiet` |
 | `references/gcp-cloud-cdn.md` | GCP is in scope and a backend service has `enableCDN: true` or a backend bucket has `enableCdn: true` | `gcloud compute backend-services list` and `gcloud compute backend-buckets list`, with `--project=PROJECT_ID --format=json --quiet` |
 | `references/aws-elb.md` | AWS is in scope and a load balancer exists | `aws elbv2 describe-load-balancers --region REGION` and `aws elb describe-load-balancers --region REGION` |
-| `references/aws-cloudfront.md` | AWS is in scope and a distribution exists | `aws cloudfront list-distributions` |
+| `references/aws-cloudfront.md` | AWS is in scope and a distribution exists | `aws cloudfront list-distributions`. No output also means "no distributions". |
 | `references/aws-apigateway.md` | AWS is in scope and an API or a domain name exists | `aws apigateway get-rest-apis --region REGION`, `aws apigatewayv2 get-apis --region REGION`, `aws apigateway get-domain-names --region REGION` |
 | `references/aws-lambda.md` | AWS is in scope and a Lambda function exists | `aws lambda list-functions --region REGION --query 'Functions[].FunctionName'` |
 | `references/egress.md` | A Cloud Run service or job exists, a Lambda function exists, or the user names a workload that calls an HTTPS endpoint | The commands of the two lines for Cloud Run and Lambda |

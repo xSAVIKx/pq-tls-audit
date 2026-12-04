@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.4.1 - 2026-12-04
+
+Corrections after two full runs of 1.4.0, one on GCP and one on AWS.
+
+- Priorities: P1 is only for a hop that the user can change. A classical hop
+  that no setting changes is P2, with the text "Record the risk" and the
+  architecture option. `AWS-APIGW-EGRESS` and `AWS-CF-ORIGIN` are now P2.
+  `GCP-INTERNET-NEG` is P1 for `HTTP` and P2 for `HTTPS`.
+- `egress.md`: a fact from an image or a configuration cannot give the status
+  `PQ`. Rule 6 now gives `UNKNOWN` with the fact in the `Evidence` cell.
+- `egress.md`: Cloud Run egress always has hop 3 rows, one row for each
+  different image.
+- `gcp-cloud-run.md`: one hop 1 row for each service, with all its `run.app`
+  hostnames. Only the first hostname is tested.
+- `SKILL.md`: read the skill files with the file read tool, do not put `|` in
+  a `grep` pattern, do not print environment variables. `aws configure list`
+  is permitted.
+- `openssl-tests.md`: test D uses `grep -e` patterns.
+- `aws-cloudfront.md`: `list-distributions` prints nothing for an account
+  with no distribution.
+- The path of the image of a Cloud Run job.
+
 ## 1.4.0 - 2026-12-04
 
 New services, from measurements of 2026-12-04.

@@ -120,9 +120,9 @@ same for a post-quantum handshake and a classical handshake of one client
 
 | Trap ID | Condition | Priority |
 | --- | --- | --- |
-| `GCP-INTERNET-NEG` | A GCP backend is an internet NEG. | P1 |
+| `GCP-INTERNET-NEG` | A GCP backend is an internet NEG. With `protocol` `HTTP`, the change is to set `HTTPS` or `HTTP2`. With `HTTPS` or `HTTP2`, no setting gives ML-KEM to this hop. Record the risk. The architecture option: move the origin into the Google network. The hop is then no longer on the public internet, but it is not `PQ`. | P1 for `protocol` `HTTP`, P2 for `HTTPS` or `HTTP2` |
 | `GCP-DEFERRED` | An SSL policy has `postQuantumKeyExchange: DEFERRED`. | P1 for a public proxy, P2 for an internal proxy |
-| `GCP-BACKEND` | A GCP backend service uses `HTTPS`, `HTTP2` or `SSL`. | P2 |
+| `GCP-BACKEND` | A GCP backend service uses `HTTPS`, `HTTP2` or `SSL`. No setting gives ML-KEM to this hop. Record the risk. | P2 |
 
 ## Evidence
 

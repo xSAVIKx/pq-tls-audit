@@ -6,7 +6,9 @@ Run each command with `--output json`. CloudFront is global.
 
 ## Inventory
 
-1. `aws cloudfront list-distributions`
+1. `aws cloudfront list-distributions`. If the account has no distribution,
+   this command prints nothing. That means "no distributions". Do not run it
+   again with other options.
 2. `aws cloudfront get-vpc-origin --id ID`, for each VPC origin of a
    distribution
 
@@ -40,6 +42,8 @@ Rules 1 to 3 are for the `client-edge` hop. Rules 4 to 10 are for the
 8. A VPC origin (`VpcOriginConfig`): read `OriginProtocolPolicy` from
    `get-vpc-origin`. Then use rule 5, 6 or 7.
 9. Add the trap `AWS-CF-ORIGIN` to each `CLASSICAL` row of a distribution.
+   A `NO-TLS` row has no trap. Its priority is P1, and the change is
+   `OriginProtocolPolicy: https-only`.
 10. If the origin is a load balancer, an API or a Lambda function URL of the
     same account, also write its own hops with `aws-elb.md`,
     `aws-apigateway.md` or `aws-lambda.md`.
@@ -48,7 +52,7 @@ Rules 1 to 3 are for the `client-edge` hop. Rules 4 to 10 are for the
 
 | Trap ID | Condition | Priority |
 | --- | --- | --- |
-| `AWS-CF-ORIGIN` | A CloudFront distribution connects to an origin with classical TLS. | P1 for a custom origin with a public hostname, P2 for an S3 origin or a VPC origin |
+| `AWS-CF-ORIGIN` | A CloudFront distribution connects to an origin with classical TLS. No setting of CloudFront changes this hop (D4, D5). Record the risk. The architecture option: a VPC origin keeps the classical hop off the public internet. | P2 |
 
 ## Evidence
 
