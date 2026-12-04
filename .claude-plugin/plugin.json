@@ -1,0 +1,13 @@
+{
+  "name": "pq-tls-audit",
+  "version": "1.3.0",
+  "description": "Read-only audit of post-quantum TLS (ML-KEM) on GCP and AWS, hop by hop: client to edge, edge to backend, service to service.",
+  "author": {
+    "name": "Yurii Serhiichuk",
+    "url": "https://serhiichuk.dev"
+  },
+  "homepage": "https://serhiichuk.dev/blog/post-quantum-tls-audit-gcp-aws/",
+  "repository": "https://github.com/xSAVIKx/pq-tls-audit",
+  "license": "MIT",
+  "keywords": ["post-quantum", "tls", "ml-kem", "gcp", "aws", "security", "audit"]
+}

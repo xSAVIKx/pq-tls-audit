@@ -1,0 +1,145 @@
+# OpenSSL tests
+
+Read this file in each mode. It gives the OpenSSL check, the tests for one
+endpoint, the rules to read the output, and the traps that come from the
+tests.
+
+## Check OpenSSL
+
+1. Run `openssl version`.
+2. Run `openssl list -tls-groups`.
+3. The post-quantum tests need version 3.5.0 or later and a group list that
+   contains `X25519MLKEM768`. LibreSSL does not qualify. The `openssl` of macOS
+   is LibreSSL.
+4. If the check fails, look for a second binary. On macOS with Homebrew, try
+   `"$(brew --prefix openssl@3)/bin/openssl" version`.
+5. If no binary qualifies and Docker is available, ask the user for permission
+   to run the tests in a container. With permission, use this form:
+
+   ```sh
+   docker run --rm alpine:3.22 sh -c 'apk add -q openssl && openssl version'
+   ```
+
+6. If no OpenSSL 3.5 is available, do not run tests A, A2 and B.
+   Run tests C and D with the OpenSSL that you have. Decide the `client-edge`
+   status with the `config` and `docs` rules of the provider files. Write
+   "OpenSSL 3.5 not available" in the report.
+
+An older OpenSSL does not connect. It stops with this error:
+
+```text
+Call to SSL_CONF_cmd(-groups, X25519MLKEM768) failed
+```
+
+## Test each public endpoint
+
+Do these steps for each hostname. Replace `HOST` and, if necessary, the port.
+If the endpoint is an IP address with no hostname, remove `-servername HOST`.
+
+1. Run test A. It offers only `X25519MLKEM768`.
+
+   ```sh
+   timeout 30 openssl s_client -connect HOST:443 -servername HOST -tls1_3 \
+     -groups X25519MLKEM768 </dev/null 2>&1
+   ```
+
+2. If test A does not complete, run test A2. It offers the other ML-KEM
+   groups.
+
+   ```sh
+   timeout 30 openssl s_client -connect HOST:443 -servername HOST -tls1_3 \
+     -groups SecP256r1MLKEM768:SecP384r1MLKEM1024:MLKEM1024 </dev/null 2>&1
+   ```
+
+3. Run test B. It offers the ML-KEM groups first and the classical groups
+   after them. The server selects.
+
+   ```sh
+   timeout 30 openssl s_client -connect HOST:443 -servername HOST -tls1_3 \
+     -groups X25519MLKEM768:SecP256r1MLKEM768:SecP384r1MLKEM1024:MLKEM1024:X25519:secp256r1:secp384r1 \
+     </dev/null 2>&1
+   ```
+
+4. Run test C. It offers TLS 1.2 only.
+
+   ```sh
+   timeout 30 openssl s_client -connect HOST:443 -servername HOST -tls1_2 </dev/null 2>&1
+   ```
+
+5. Run test D. It reads the certificate.
+
+   ```sh
+   timeout 30 openssl s_client -connect HOST:443 -servername HOST </dev/null 2>/dev/null \
+     | openssl x509 -noout -text | grep -E 'Signature Algorithm|Public Key Algorithm'
+   ```
+
+A test completes only when the output has a line `New, TLSv1.3, Cipher is ...`
+or `New, TLSv1.2, Cipher is ...` with a cipher name. A test does not complete
+when the line is `New, (NONE), Cipher is (NONE)`. Do not use the exit code. Do
+not use the `Protocol:` line. A handshake that fails prints `Protocol: TLSv1.3`
+too, and some servers close the connection with exit code 0.
+
+Read the output with these rules.
+
+| Output | Meaning |
+| --- | --- |
+| `Negotiated TLS1.3 group: X25519MLKEM768` (or another ML-KEM group) | The handshake used a post-quantum key exchange. |
+| A `Peer Temp Key:` line, for example `Peer Temp Key: X25519, 253 bits` or `Peer Temp Key: ECDH, prime256v1, 256 bits`, and no `Negotiated TLS1.3 group` line with an ML-KEM group | The handshake used a classical key exchange. |
+| `Negotiated TLS1.3 group: <NULL>` and `Cipher is (NONE)`, with `alert handshake failure`, with `closed`, or with a timeout | The test did not complete. The server refused the offered groups or the TLS version. |
+| `New, TLSv1.2, Cipher is ...` with a cipher name in test C | The endpoint accepts TLS 1.2. A TLS 1.2 handshake is always classical. |
+| `Peer signature type: ecdsa_...` or `rsa_...` | The server proved its identity with a classical signature. |
+| `Public Key Algorithm: id-ecPublicKey` or `rsaEncryption` in test D | The certificate is classical. |
+| `ML-DSA` in test D | The certificate is post-quantum. |
+
+Decide the `client-edge` status with these rules, in this order. The evidence
+type is `measured`.
+
+1. Test B completed with an ML-KEM group: `PQ`.
+2. Test B completed with a classical group: `CLASSICAL`. If test A or A2
+   completed, add the note "supports PQ but does not prefer it".
+3. Test B did not complete, and test C completed: `CLASSICAL`. Add the note
+   "TLS 1.2 only".
+4. Tests B and C did not complete, and test A or A2 completed: `PQ`.
+5. No test completed: `UNKNOWN`. Add the error line.
+
+Limits of the test:
+
+1. The tests use TLS over TCP. They do not test HTTP/3 (QUIC).
+2. A load balancer that is less than 5 minutes old can give a wrong result.
+   A change of a TLS policy can need 2 minutes to apply. If the resource is
+   new, or the result is not the same as the configuration, test again later.
+
+In a mode with cloud access, also find the owner of each endpoint.
+
+1. Resolve the hostname with `dig +short HOST`. If `dig` is not installed,
+   use `host HOST` or `getent hosts HOST`. If none of them is installed, do not
+   resolve. Compare the hostname with the names in the inventory, and write
+   "no DNS tool" in "Not checked".
+2. Compare the result with the load balancers, distributions and domains from
+   the inventory of the provider files.
+3. A `run.app` hostname and a hostname that resolves to `ghs.googlehosted.com`
+   are Google endpoints of the user's project. They are not third parties.
+4. If the endpoint belongs to a third party, for example a CDN that is not in
+   the audited account, add the trap `EDGE-NOT-YOURS`. The test describes that
+   third party.
+5. Then find the origin of that third party in the inventory, if the user can
+   name it. Write the rows of that origin with its provider file. If the origin
+   endpoint is `CLASSICAL` or `NO-TLS`, the hop from the third party to the
+   origin has that status. If not, that hop is `UNKNOWN`.
+
+In `hostnames-only` mode, do not find the owner and do not write `edge-backend`
+rows.
+
+## Traps from the tests
+
+| Trap ID | Condition | Priority |
+| --- | --- | --- |
+| `EDGE-NOT-YOURS` | The tested endpoint belongs to a third party. | P1 |
+| `TLS12-ACCEPTED` | The endpoint accepts a TLS version older than 1.3. | P3 |
+| `CERT-CLASSICAL` | The certificate uses RSA or ECDSA. | P3 |
+
+`CERT-CLASSICAL` is for information. Public certificate authorities do not
+issue ML-DSA certificates for websites at the check date (2026-12-04), so
+there is no change to make. Put the trap in the `Traps` cell of each row where
+it is true. In "What to change", write one line for it with the entry point
+"all endpoints".

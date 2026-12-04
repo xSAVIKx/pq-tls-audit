@@ -1,0 +1,94 @@
+# Report
+
+Print the report in this format. Do not add sections. Do not change the column
+names. Sort the rows of each table by provider, then by entry point name. Sort
+the findings by priority, then by trap ID, then by entry point name. Write
+"none" in an empty table or an empty list.
+
+```markdown
+# Post-quantum TLS audit report
+
+- Skill version: 1.3.0
+- Date (UTC): YYYY-MM-DD
+- Mode: hostnames-only | gcp | aws | gcp+aws
+- Scope: <projects, account, Regions, hostnames>
+- OpenSSL: <version line> | not available
+
+## Summary
+
+| Hop type | PQ | CLASSICAL | NO-TLS | UNKNOWN | N/A |
+| --- | --- | --- | --- | --- | --- |
+| client-edge | 0 | 0 | 0 | 0 | 0 |
+| edge-backend | 0 | 0 | 0 | 0 | 0 |
+| service-service | 0 | 0 | 0 | 0 | 0 |
+
+## Hop 1: client to edge
+
+| Provider | Entry point | Endpoint | TLS policy | Status | Evidence type | Evidence | TLS 1.2 accepted | Certificate | Traps |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+
+## Hop 2: edge to backend
+
+| Provider | Entry point | Backend | Backend protocol | Status | Evidence type | Evidence | Traps |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+
+## Hop 3: service to service
+
+| Provider | From | To | Status | Evidence type | Evidence |
+| --- | --- | --- | --- | --- | --- |
+
+## What to change
+
+1. [P1] <trap ID or "no trap"> - <entry point> - <the change, in one sentence>
+
+## Not checked
+
+- <what you did not see, and why>
+```
+
+Rules for the cells:
+
+1. `Evidence` for `measured`: the test letter and the exact output line, for
+   example ``B: Negotiated TLS1.3 group: X25519MLKEM768``.
+2. `Evidence` for `config`: the field and its value, for example
+   `SslPolicy=ELBSecurityPolicy-2016-08`.
+3. `Evidence` for `docs`: the statement ID from `evidence.md`, for example `D4`.
+4. `Evidence` for `UNKNOWN`: the test that would decide the status.
+5. `TLS 1.2 accepted`: `yes`, `no` or `not tested`.
+6. `Certificate`: the public key algorithm from test D, or `not tested`.
+7. `Traps`: the trap IDs with a comma between them, or `-`.
+
+Rules for "Hop 3: service to service":
+
+1. You cannot see this hop from the cloud API. Add a row only for a pair that
+   the user names, or for a pair that you can test from your shell with
+   `openssl-tests.md`.
+2. For each other internal pair that you know of, write one line in "Not
+   checked".
+
+Rules for "Not checked". Always write these lines when they are true:
+
+1. A provider that is not in scope.
+2. In `hostnames-only` mode: "No cloud access. Hop 2 and hop 3 were not
+   checked. A `PQ` result in hop 1 says nothing about the hops behind it."
+3. Each Region, project or account that you did not scan.
+4. Each `UNKNOWN` hop, with the test that would decide it.
+5. Always: "This skill does not cover: HTTP/3 (QUIC), plain HTTP that is open
+   to clients, managed databases and caches, VPN and interconnect links,
+   Cognito domains, Lambda function URLs, App Runner, Global Accelerator,
+   Gateway Load Balancers, Cloud Run domain mappings, Apigee, GCP API Gateway,
+   and TLS pass-through routes."
+6. Always, as the last line: "This report contains account IDs and hostnames.
+   Remove them before you share it."
+
+## Priority
+
+Each trap has a priority in the file that defines it.
+
+Priority rules for a row with no trap:
+
+1. P1: a `CLASSICAL` or `NO-TLS` hop that crosses the public internet.
+2. P2: a `CLASSICAL` or `NO-TLS` hop inside the provider network.
+3. P3: an `UNKNOWN` hop.
+
+Stop after you print the report. Do not offer to apply the changes.

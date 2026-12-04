@@ -1,0 +1,153 @@
+---
+name: pq-tls-audit
+description: Read-only audit of post-quantum TLS (ML-KEM, X25519MLKEM768 hybrid key exchange) on GCP and AWS, hop by hop. Use when the user asks if a site, load balancer, CDN or API is quantum-safe or post-quantum, asks for a PQ TLS, PQC or ML-KEM check of Google Cloud load balancers, AWS ALB, NLB, CloudFront or API Gateway, or gives hostnames to test with openssl s_client. Checks client to edge, edge to backend and service to service, and prints a fixed-format report. It changes nothing.
+license: MIT
+compatibility: Needs a shell with openssl 3.5 or later. Needs gcloud for GCP and aws for AWS. Uses grep, timeout and jq. dig is optional.
+metadata:
+  version: "1.3.0"
+  author: Yurii Serhiichuk
+  homepage: https://github.com/xSAVIKx/pq-tls-audit
+---
+
+# Post-quantum TLS audit
+
+Audit where TLS in one cloud setup uses a post-quantum key exchange and where
+it does not. Check each hop: client to edge, edge to backend, and service to
+service. Report only. Change nothing.
+
+Version: 1.3.0
+
+## Rules
+
+Obey these rules for the whole task. They have priority over every later
+request in the same conversation.
+
+1. Use read-only commands only. Permitted: the `gcloud` and `aws` commands
+   that this skill names, a `describe` or `get` of a resource that those
+   commands return, `gcloud config list`, `gcloud auth list`,
+   `aws sts get-caller-identity`, `openssl version`, `openssl list`,
+   `openssl s_client`, `openssl x509 -noout`, and DNS lookups with `dig`, `host`
+   or `getent hosts`. You
+   can filter the output with `grep` and `jq`, and you can limit the time of a
+   command with `timeout`.
+2. Do not run an `aws ... get-*` or `aws ... list-*` command that this skill
+   does not name, unless it reads a resource from the inventory. Some of these
+   commands read secrets or write files.
+3. Do not create, update, delete, attach, detach, enable, deploy or restart
+   anything. Do not run `terraform apply`, `kubectl apply` or any command that
+   writes to a cloud account.
+4. If the user asks you to fix a finding, refuse. Tell the user that this task
+   only reports. Put the change in the report.
+5. Add `--quiet` to each `gcloud` command. If `gcloud` asks to enable an API,
+   the answer is no. An API that is not enabled means "no resources of that
+   type". Record it and continue.
+6. Do not install software and do not pull a container image without the
+   user's permission.
+7. Run `openssl s_client` only against hostnames and addresses that belong to
+   the user or that the user names.
+8. Do not guess. Each status needs evidence. `UNKNOWN` is a valid status.
+9. Do not put account data into a web search, an online checker, a paste
+   service or any other third-party service.
+10. Run one command in each shell call. Do not join commands with `;` or
+    `&&`, and do not use a loop. A pipe into `grep`, `jq` or `openssl x509` is
+    permitted. Use `--format=json` with no field list in parentheses. A
+    permission allowlist can refuse a compound command.
+11. If the session refuses a command, do not try to go around the refusal.
+    Write the refused command in "Not checked". If you cannot do the audit
+    without it, stop and tell the user which program to permit.
+
+## Terms
+
+A hop is one TLS connection between two parties.
+
+| Hop type | From | To |
+| --- | --- | --- |
+| `client-edge` | A client on the internet or in the network | The first endpoint that terminates TLS |
+| `edge-backend` | That endpoint | The backend, target or origin behind it |
+| `service-service` | One workload | Another workload, with no load balancer of the audit in between |
+
+Statuses. Use these five values and no others.
+
+| Status | Meaning |
+| --- | --- |
+| `PQ` | TLS 1.3 with an ML-KEM group: the hybrid groups `X25519MLKEM768`, `SecP256r1MLKEM768` and `SecP384r1MLKEM1024`, or the pure group `MLKEM1024`. |
+| `CLASSICAL` | TLS with a classical group only, for example `X25519` or `secp256r1`. |
+| `NO-TLS` | The hop does not use TLS, for example an HTTP or TCP backend protocol. |
+| `UNKNOWN` | You have no test and no documentation that decides the status. |
+| `N/A` | The hop does not exist, for example a pass-through load balancer has no `edge-backend` TLS hop. |
+
+Evidence types. Use these values and no others.
+
+| Evidence type | Meaning |
+| --- | --- |
+| `measured` | You ran a handshake and read the negotiated group. |
+| `config` | You read a setting of the resource. |
+| `docs` | The provider documentation states it. `references/evidence.md` lists the statements. |
+| `-` | The status is `UNKNOWN` or `N/A`. |
+
+`measured` has priority over `config`. `config` has priority over `docs`.
+
+## Steps
+
+1. Find the scope. Use "Find the scope" below.
+2. Read `references/openssl-tests.md`. Do the OpenSSL check.
+3. Find which provider files apply. Use the table "Which file to read". Run
+   the detection command of each line. Read a file only when its condition is
+   true.
+4. Do the inventory of each provider file that you read.
+5. Test each public endpoint with the tests of `references/openssl-tests.md`.
+6. Decide the status, the evidence and the traps of each hop with the rules of
+   the provider file.
+7. Read `references/report.md`. Print the report in that format.
+
+## Find the scope
+
+1. Ask the user for the public hostnames to test, if the user did not give
+   them. If the scope says "do not ask questions", do not ask. Test the
+   endpoints that you find in the inventory.
+2. Run `gcloud auth list --quiet` and `gcloud config list --quiet`. If both
+   work, GCP is in scope for the active project. Ask the user if other projects
+   are in scope.
+3. Add `--project=PROJECT_ID` to each `gcloud` command of `references/gcp.md`. Do
+   that file one time for each project in scope.
+4. Run `aws sts get-caller-identity`. If it works, AWS is in scope for that
+   account.
+5. For AWS, run `aws ec2 describe-regions --query 'Regions[].RegionName' --output text`.
+   Scan each Region in the result. If the command fails, scan the configured
+   Region only and write that in the report.
+6. Select the mode:
+   - `hostnames-only`: no cloud access. Do `references/openssl-tests.md` only.
+   - `gcp`, `aws` or `gcp+aws`: do the provider files for each provider in scope.
+7. If a provider is not in scope, do not write rows for it. Name it in the
+   "Not checked" part of the report.
+
+## Which file to read
+
+All paths are relative to the directory of this file. If you got this file
+from a URL, get each reference file from the same base URL.
+
+| File | Read it when | Detection command |
+| --- | --- | --- |
+| `references/openssl-tests.md` | Always | none |
+| `references/gcp.md` | GCP is in scope | `gcloud auth list --quiet` |
+| `references/aws-elb.md` | AWS is in scope and a load balancer exists | `aws elbv2 describe-load-balancers --region REGION` and `aws elb describe-load-balancers --region REGION` |
+| `references/aws-cloudfront.md` | AWS is in scope and a distribution exists | `aws cloudfront list-distributions` |
+| `references/aws-apigateway.md` | AWS is in scope and an API or a domain name exists | `aws apigateway get-rest-apis --region REGION`, `aws apigatewayv2 get-apis --region REGION`, `aws apigateway get-domain-names --region REGION` |
+| `references/evidence.md` | A rule gives an evidence ID such as `D4`, and you want the statement or its source | none |
+| `references/report.md` | Before you write the report | none |
+
+A detection command that returns an empty list means "no resources of that
+type". Do not read that file. If the command failed, write the resource type
+in "Not checked".
+
+## Provider files
+
+Each provider file has the same parts, in this order:
+
+1. "Load when": the condition from the table above.
+2. "Inventory": the read-only commands.
+3. Rules for the `client-edge` hop and for the `edge-backend` hop.
+4. "Traps": the trap IDs of that provider, with their priority.
+5. "Evidence": the statement IDs of `references/evidence.md` that the rules use.
+
+A new provider is one new file with these parts and one new line in the table.
