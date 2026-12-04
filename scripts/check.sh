@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Checks that each reference file that SKILL.md names exists, that each reference file is named in
-# SKILL.md, and that the version is the same in SKILL.md, plugin.json and CHANGELOG.md.
+# SKILL.md, that each evidence ID has a line in evidence.md, that SKILL.md has fewer than 200 lines,
+# and that the version is the same in SKILL.md, plugin.json and CHANGELOG.md.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 skill=skills/pq-tls-audit
@@ -16,6 +17,9 @@ done
 for id in $(grep -oh '\bD[0-9]\+\b' "$skill"/references/*.md "$skill/SKILL.md" | sort -u); do
   if ! grep -q "^| $id |" "$skill/references/evidence.md"; then echo "NO EVIDENCE LINE: $id"; fail=1; fi
 done
+
+lines=$(wc -l < "$skill/SKILL.md")
+if [ "$lines" -ge 200 ]; then echo "TOO LONG: SKILL.md has $lines lines, the limit is 199"; fail=1; fi
 
 v_skill=$(sed -n 's/^  version: "\(.*\)"$/\1/p' "$skill/SKILL.md")
 v_plugin=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' .claude-plugin/plugin.json)

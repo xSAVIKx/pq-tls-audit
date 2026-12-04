@@ -1,10 +1,10 @@
 ---
 name: pq-tls-audit
-description: Read-only audit of post-quantum TLS (ML-KEM, X25519MLKEM768 hybrid key exchange) on GCP and AWS, hop by hop. Use when the user asks if a site, load balancer, CDN or API is quantum-safe or post-quantum, asks for a PQ TLS, PQC or ML-KEM check of Google Cloud load balancers, AWS ALB, NLB, CloudFront or API Gateway, or gives hostnames to test with openssl s_client. Checks client to edge, edge to backend and service to service, and prints a fixed-format report. It changes nothing.
+description: Read-only audit of post-quantum TLS (ML-KEM, X25519MLKEM768 hybrid key exchange) on GCP and AWS, hop by hop. Use when the user asks if a site, load balancer, CDN, API or serverless service is quantum-safe or post-quantum, asks for a PQ TLS, PQC or ML-KEM check of Google Cloud load balancers, Cloud Run, Cloud CDN, AWS ALB, NLB, CloudFront, API Gateway, Lambda function URLs or the outgoing TLS of Cloud Run and Lambda code, or gives hostnames to test with openssl s_client. Checks client to edge, edge to backend and service to service, and prints a fixed-format report. It changes nothing.
 license: MIT
-compatibility: Needs a shell with openssl 3.5 or later. Needs gcloud for GCP and aws for AWS. Uses grep, timeout and jq. dig is optional.
+compatibility: Needs a shell with openssl 3.5 or later. Needs gcloud for GCP and aws for AWS. Uses grep, timeout and jq. dig and docker are optional.
 metadata:
-  version: "1.3.0"
+  version: "1.4.0"
   author: Yurii Serhiichuk
   homepage: https://github.com/xSAVIKx/pq-tls-audit
 ---
@@ -15,7 +15,7 @@ Audit where TLS in one cloud setup uses a post-quantum key exchange and where
 it does not. Check each hop: client to edge, edge to backend, and service to
 service. Report only. Change nothing.
 
-Version: 1.3.0
+Version: 1.4.0
 
 ## Rules
 
@@ -27,12 +27,14 @@ request in the same conversation.
    commands return, `gcloud config list`, `gcloud auth list`,
    `aws sts get-caller-identity`, `openssl version`, `openssl list`,
    `openssl s_client`, `openssl x509 -noout`, and DNS lookups with `dig`, `host`
-   or `getent hosts`. You
-   can filter the output with `grep` and `jq`, and you can limit the time of a
-   command with `timeout`.
+   or `getent hosts`. With the permission of the user, the `docker run`
+   commands of `references/egress.md` are also permitted. You can filter the
+   output with `grep` and `jq`, and you can limit the time of a command with
+   `timeout`.
 2. Do not run an `aws ... get-*` or `aws ... list-*` command that this skill
    does not name, unless it reads a resource from the inventory. Some of these
-   commands read secrets or write files.
+   commands read secrets or write files. If a reference file gives a `--query`
+   text for a command, use that text as it is.
 3. Do not create, update, delete, attach, detach, enable, deploy or restart
    anything. Do not run `terraform apply`, `kubectl apply` or any command that
    writes to a cloud account.
@@ -64,7 +66,7 @@ A hop is one TLS connection between two parties.
 | --- | --- | --- |
 | `client-edge` | A client on the internet or in the network | The first endpoint that terminates TLS |
 | `edge-backend` | That endpoint | The backend, target or origin behind it |
-| `service-service` | One workload | Another workload, with no load balancer of the audit in between |
+| `service-service` | One workload | Another workload or an outside endpoint, with no load balancer of the audit in between. The calls that a workload makes (egress) are of this type. |
 
 Statuses. Use these five values and no others.
 
@@ -97,7 +99,8 @@ Evidence types. Use these values and no others.
 4. Do the inventory of each provider file that you read.
 5. Test each public endpoint with the tests of `references/openssl-tests.md`.
 6. Decide the status, the evidence and the traps of each hop with the rules of
-   the provider file.
+   the provider file. A provider file can send you to a second file. Read
+   that file too.
 7. Read `references/report.md`. Print the report in that format.
 
 ## Find the scope
@@ -108,8 +111,8 @@ Evidence types. Use these values and no others.
 2. Run `gcloud auth list --quiet` and `gcloud config list --quiet`. If both
    work, GCP is in scope for the active project. Ask the user if other projects
    are in scope.
-3. Add `--project=PROJECT_ID` to each `gcloud` command of `references/gcp.md`. Do
-   that file one time for each project in scope.
+3. Add `--project=PROJECT_ID` to each `gcloud` command of the GCP reference
+   files. Do those files one time for each project in scope.
 4. Run `aws sts get-caller-identity`. If it works, AWS is in scope for that
    account.
 5. For AWS, run `aws ec2 describe-regions --query 'Regions[].RegionName' --output text`.
@@ -130,9 +133,13 @@ from a URL, get each reference file from the same base URL.
 | --- | --- | --- |
 | `references/openssl-tests.md` | Always | none |
 | `references/gcp.md` | GCP is in scope | `gcloud auth list --quiet` |
+| `references/gcp-cloud-run.md` | GCP is in scope and a Cloud Run service exists | `gcloud run services list --project=PROJECT_ID --format=json --quiet` |
+| `references/gcp-cloud-cdn.md` | GCP is in scope and a backend service has `enableCDN: true` or a backend bucket has `enableCdn: true` | `gcloud compute backend-services list` and `gcloud compute backend-buckets list`, with `--project=PROJECT_ID --format=json --quiet` |
 | `references/aws-elb.md` | AWS is in scope and a load balancer exists | `aws elbv2 describe-load-balancers --region REGION` and `aws elb describe-load-balancers --region REGION` |
 | `references/aws-cloudfront.md` | AWS is in scope and a distribution exists | `aws cloudfront list-distributions` |
 | `references/aws-apigateway.md` | AWS is in scope and an API or a domain name exists | `aws apigateway get-rest-apis --region REGION`, `aws apigatewayv2 get-apis --region REGION`, `aws apigateway get-domain-names --region REGION` |
+| `references/aws-lambda.md` | AWS is in scope and a Lambda function exists | `aws lambda list-functions --region REGION --query 'Functions[].FunctionName'` |
+| `references/egress.md` | A Cloud Run service or job exists, a Lambda function exists, or the user names a workload that calls an HTTPS endpoint | The commands of the two lines for Cloud Run and Lambda |
 | `references/evidence.md` | A rule gives an evidence ID such as `D4`, and you want the statement or its source | none |
 | `references/report.md` | Before you write the report | none |
 
@@ -146,7 +153,8 @@ Each provider file has the same parts, in this order:
 
 1. "Load when": the condition from the table above.
 2. "Inventory": the read-only commands.
-3. Rules for the `client-edge` hop and for the `edge-backend` hop.
+3. Rules for the `client-edge` hop and for the `edge-backend` hop, and for
+   the `service-service` hop if the file has them.
 4. "Traps": the trap IDs of that provider, with their priority.
 5. "Evidence": the statement IDs of `references/evidence.md` that the rules use.
 

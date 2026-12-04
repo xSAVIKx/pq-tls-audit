@@ -32,20 +32,26 @@ explains each hop and shows the measurements that the rules use.
 Covered entry points:
 
 - GCP: Application Load Balancers, proxy Network Load Balancers, SSL policies,
-  backend services, Cloud Run `run.app` URLs.
+  backend services with serverless NEGs and internet NEGs, Cloud CDN, Cloud
+  Run `run.app` URLs.
 - AWS: Application Load Balancers, Network Load Balancers, Classic Load
-  Balancers, CloudFront, API Gateway.
+  Balancers, CloudFront, API Gateway REST APIs, HTTP APIs and custom domain
+  names, Lambda function URLs.
+- Workload egress: the outgoing TLS of Cloud Run containers and Lambda
+  functions, from the TLS library and its configuration.
 
 ## What it does not do
 
 - It does not change a resource, and it refuses a request to fix a finding.
 - It does not test HTTP/3 (QUIC).
 - It does not see service-to-service TLS from the cloud API. It tests only the
-  pairs that you name and that it can reach.
+  pairs that you name and that it can reach. For Cloud Run and Lambda it
+  reads what the workload can offer, not which endpoints the workload calls.
 - It does not cover managed databases and caches, VPN and interconnect links,
-  Cognito domains, Lambda function URLs, App Runner, Global Accelerator,
-  Gateway Load Balancers, Cloud Run domain mappings, Apigee, GCP API Gateway
-  and TLS pass-through routes.
+  Cognito domains, App Runner, Global Accelerator, Gateway Load Balancers,
+  Cloud Run domain mappings, Cloud Run functions URLs, App Engine URLs,
+  Apigee, GCP API Gateway, Media CDN, the TLS libraries of workloads other
+  than Cloud Run and Lambda, and TLS pass-through routes.
 - The rules have dates. `references/evidence.md` gives the date of each
   statement. Providers change their defaults.
 
@@ -62,7 +68,9 @@ resource names and hostnames. Remove them before you share the report.
 **Tools.** The skill calls `gcloud` (GCP only), `aws` (AWS only), `openssl`
 3.5 or later, `grep`, `timeout` and `jq`. `dig` is optional: the agent uses
 `host` or `getent hosts` if `dig` is not installed. The `openssl` of macOS is
-LibreSSL and is not sufficient.
+LibreSSL and is not sufficient. `docker` is optional: with your permission,
+the agent starts a local container with no network to read the OpenSSL
+version and configuration of an image.
 
 **Allowlist.** If your agent has a permission allowlist, permit shell commands
 that start with these program names. For Claude Code:
@@ -74,7 +82,12 @@ claude --allowedTools "Bash(gcloud:*)" "Bash(aws:*)" "Bash(openssl:*)" \
 ```
 
 An allowlist entry for `gcloud` or `aws` also permits commands that write.
-This is one more reason to use read-only credentials.
+This is one more reason to use read-only credentials. Add `"Bash(docker:*)"`
+only if you want the image checks.
+
+**Lambda environment variables.** `ReadOnlyAccess` lets the agent read the
+environment variables of Lambda functions. The skill gives a `--query` text
+that reads only the variable `OPENSSL_CONF`.
 
 ## Install
 
@@ -164,10 +177,14 @@ skills/pq-tls-audit/
   SKILL.md                      rules, terms, steps, table of reference files
   references/
     openssl-tests.md            OpenSSL check, tests A to D, how to read the output
-    gcp.md                      GCP inventory and hop rules
+    gcp.md                      GCP load balancers: inventory and hop rules
+    gcp-cloud-run.md            GCP Cloud Run
+    gcp-cloud-cdn.md            GCP Cloud CDN
     aws-elb.md                  AWS load balancers
     aws-cloudfront.md           AWS CloudFront
     aws-apigateway.md           AWS API Gateway
+    aws-lambda.md               AWS Lambda function URLs and functions
+    egress.md                   outgoing TLS of workloads
     evidence.md                 dated provider statements and measurements
     report.md                   the report format
 ```

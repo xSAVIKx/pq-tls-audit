@@ -40,8 +40,9 @@ Rules 1 to 3 are for the `client-edge` hop. Rules 4 to 10 are for the
 8. A VPC origin (`VpcOriginConfig`): read `OriginProtocolPolicy` from
    `get-vpc-origin`. Then use rule 5, 6 or 7.
 9. Add the trap `AWS-CF-ORIGIN` to each `CLASSICAL` row of a distribution.
-10. If the origin is a load balancer or an API of the same account, also write
-    its own hops with `aws-elb.md` or `aws-apigateway.md`.
+10. If the origin is a load balancer, an API or a Lambda function URL of the
+    same account, also write its own hops with `aws-elb.md`,
+    `aws-apigateway.md` or `aws-lambda.md`.
 
 ## Traps
 

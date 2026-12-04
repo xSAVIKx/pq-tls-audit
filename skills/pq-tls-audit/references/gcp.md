@@ -18,7 +18,13 @@ that in the report.
 8. `gcloud compute backend-services list`
 9. `gcloud compute backend-buckets list`
 10. `gcloud compute network-endpoint-groups list`
-11. `gcloud run services list`
+11. `gcloud compute network-endpoint-groups list-network-endpoints NAME --global`,
+    for each global internet NEG. Use `--region=REGION` for a regional one.
+12. `gcloud run services list`
+
+Read `networkEndpointType` of each NEG: `SERVERLESS`, `INTERNET_FQDN_PORT`,
+`INTERNET_IP_PORT`, or a zonal type. Read `protocol`, `enableCDN` and
+`backends[].group` of each backend service.
 
 Build one entry point for each forwarding rule.
 
@@ -32,9 +38,12 @@ Build one entry point for each forwarding rule.
    `--project`.
 
 GKE Ingress and GKE Gateway create the same resources, so the lists include
-them. Each Cloud Run service is also an entry point at its `run.app` URL,
-unless the service permits internal traffic only or its default URL is
-disabled.
+them.
+
+If command 12 returns a service, read `gcp-cloud-run.md`. Each Cloud Run
+service is also an entry point at its `run.app` URL. If a backend service has
+`enableCDN: true` or a backend bucket has `enableCdn: true`, read
+`gcp-cloud-cdn.md`.
 
 ## Rules for the `client-edge` hop
 
@@ -69,17 +78,26 @@ Balancer.
 
 ## Rules for the `edge-backend` hop
 
-Use the first rule that matches.
+Use the first rule that matches. Find the type of the backend before you
+read `protocol`. Do rule 1 before rule 4.
 
 1. The backend is a serverless NEG (Cloud Run, Cloud Run functions, App
    Engine) or a backend bucket: the hop stays in the Google network. Status
-   `UNKNOWN`. Do not add a trap.
+   `UNKNOWN`. Do not add a trap. The backend service of a serverless NEG
+   shows `protocol: HTTP` (D15). Do not use that value. This hop is not
+   `NO-TLS`.
 2. The backend is an internet NEG and the backend service `protocol` is
    `HTTP`: status `NO-TLS`, evidence type `config`. The hop can use the public
    internet. Add the trap `GCP-INTERNET-NEG`.
 3. The backend is an internet NEG and `protocol` is `HTTPS` or `HTTP2`: status
-   `CLASSICAL`, evidence type `docs`, evidence `D1, D7`. Add the trap
-   `GCP-INTERNET-NEG`.
+   `CLASSICAL`, evidence type `docs`, evidence `D1, D17, D18`. The load
+   balancer offers `x25519`, `secp256r1` and `secp384r1` and no ML-KEM group
+   to a global `INTERNET_FQDN_PORT` endpoint. It also offers TLS 1.0 to
+   TLS 1.3, so the origin decides the version. Add the trap
+   `GCP-INTERNET-NEG`. For an `INTERNET_IP_PORT` endpoint, add the note "the
+   load balancer does not validate the certificate of this origin (D18)". For
+   a regional internet NEG or an `INTERNET_IP_PORT` endpoint, add the note
+   "measured for a global `INTERNET_FQDN_PORT` endpoint only".
 4. `protocol` is `HTTP`, `TCP` or `H2C`: status `NO-TLS`, evidence type
    `config`. For an instance group or a zonal NEG, add the note "Google
    encrypts this traffic below TLS. The load balancing documentation does not
@@ -89,6 +107,14 @@ Use the first rule that matches.
 
 If you can read a handshake log on the backend that shows the negotiated
 group, use it in place of rules 3 and 5. The evidence type is then `measured`.
+
+The load balancer cannot show the group of the client hop. The request log
+has the TLS version and the cipher only. The custom request header variables
+`{tls_version}`, `{tls_cipher_suite}`, `{tls_ja3_fingerprint}` and
+`{tls_ja4_fingerprint}` do not give the group, and the fingerprints are the
+same for a post-quantum handshake and a classical handshake of one client
+(D15, D20). Do not use the log or these headers as evidence for `PQ` or for
+`CLASSICAL`. Use `openssl-tests.md`.
 
 ## Traps
 
@@ -100,4 +126,4 @@ group, use it in place of rules 3 and 5. The evidence type is then `measured`.
 
 ## Evidence
 
-This file uses D1 and D7 of `evidence.md`.
+This file uses D1, D7, D15, D17, D18 and D20 of `evidence.md`.

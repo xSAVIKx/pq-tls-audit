@@ -8,7 +8,7 @@ the findings by priority, then by trap ID, then by entry point name. Write
 ```markdown
 # Post-quantum TLS audit report
 
-- Skill version: 1.3.0
+- Skill version: 1.4.0
 - Date (UTC): YYYY-MM-DD
 - Mode: hostnames-only | gcp | aws | gcp+aws
 - Scope: <projects, account, Regions, hostnames>
@@ -34,8 +34,8 @@ the findings by priority, then by trap ID, then by entry point name. Write
 
 ## Hop 3: service to service
 
-| Provider | From | To | Status | Evidence type | Evidence |
-| --- | --- | --- | --- | --- | --- |
+| Provider | From | To | Status | Evidence type | Evidence | Traps |
+| --- | --- | --- | --- | --- | --- | --- |
 
 ## What to change
 
@@ -49,7 +49,9 @@ the findings by priority, then by trap ID, then by entry point name. Write
 Rules for the cells:
 
 1. `Evidence` for `measured`: the test letter and the exact output line, for
-   example ``B: Negotiated TLS1.3 group: X25519MLKEM768``.
+   example ``B: Negotiated TLS1.3 group: X25519MLKEM768``. If test A2 decided
+   the status, write the group that completed, for example
+   ``A2: Negotiated TLS1.3 group: MLKEM1024``.
 2. `Evidence` for `config`: the field and its value, for example
    `SslPolicy=ELBSecurityPolicy-2016-08`.
 3. `Evidence` for `docs`: the statement ID from `evidence.md`, for example `D4`.
@@ -57,13 +59,20 @@ Rules for the cells:
 5. `TLS 1.2 accepted`: `yes`, `no` or `not tested`.
 6. `Certificate`: the public key algorithm from test D, or `not tested`.
 7. `Traps`: the trap IDs with a comma between them, or `-`.
+8. A note from a rule goes at the end of the `Evidence` cell, after a
+   semicolon.
+9. Write one hop 1 row for each entry point. An API or a service with two
+   hostnames, for example a custom domain name and a default endpoint, has
+   two rows.
 
 Rules for "Hop 3: service to service":
 
-1. You cannot see this hop from the cloud API. Add a row only for a pair that
-   the user names, or for a pair that you can test from your shell with
-   `openssl-tests.md`.
-2. For each other internal pair that you know of, write one line in "Not
+1. You cannot see this hop from the cloud API. Add a row for a pair that the
+   user names, for a pair that you can test from your shell with
+   `openssl-tests.md`, and for each row that `egress.md` or `aws-lambda.md`
+   tells you to write.
+2. If the destination is not known, write "outbound HTTPS" in the `To` cell.
+3. For each other internal pair that you know of, write one line in "Not
    checked".
 
 Rules for "Not checked". Always write these lines when they are true:
@@ -75,9 +84,10 @@ Rules for "Not checked". Always write these lines when they are true:
 4. Each `UNKNOWN` hop, with the test that would decide it.
 5. Always: "This skill does not cover: HTTP/3 (QUIC), plain HTTP that is open
    to clients, managed databases and caches, VPN and interconnect links,
-   Cognito domains, Lambda function URLs, App Runner, Global Accelerator,
-   Gateway Load Balancers, Cloud Run domain mappings, Apigee, GCP API Gateway,
-   and TLS pass-through routes."
+   Cognito domains, App Runner, Global Accelerator, Gateway Load Balancers,
+   Cloud Run domain mappings, Cloud Run functions URLs, App Engine URLs,
+   Apigee, GCP API Gateway, Media CDN, the TLS libraries of workloads other
+   than Cloud Run and Lambda, and TLS pass-through routes."
 6. Always, as the last line: "This report contains account IDs and hostnames.
    Remove them before you share it."
 

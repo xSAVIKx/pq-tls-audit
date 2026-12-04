@@ -44,7 +44,8 @@ If the endpoint is an IP address with no hostname, remove `-servername HOST`.
    ```
 
 2. If test A does not complete, run test A2. It offers the other ML-KEM
-   groups.
+   groups. The server selects one group. Test A2 does not show which of the
+   other groups the server also accepts.
 
    ```sh
    timeout 30 openssl s_client -connect HOST:443 -servername HOST -tls1_3 \
@@ -73,11 +74,24 @@ If the endpoint is an IP address with no hostname, remove `-servername HOST`.
      | openssl x509 -noout -text | grep -E 'Signature Algorithm|Public Key Algorithm'
    ```
 
-A test completes only when the output has a line `New, TLSv1.3, Cipher is ...`
-or `New, TLSv1.2, Cipher is ...` with a cipher name. A test does not complete
-when the line is `New, (NONE), Cipher is (NONE)`. Do not use the exit code. Do
-not use the `Protocol:` line. A handshake that fails prints `Protocol: TLSv1.3`
-too, and some servers close the connection with exit code 0.
+A test completes only when the line `New, ..., Cipher is ...` has a cipher
+name. A test does not complete when the line is
+`New, (NONE), Cipher is (NONE)`. Use these rules:
+
+1. Do not use the exit code. Some servers close the connection after 7 bytes
+   with no alert, and `openssl` gives exit code 0. An Application Load
+   Balancer on `ELBSecurityPolicy-2016-08` and an API Gateway endpoint with no
+   `_PQ_` policy do this for an ML-KEM group.
+2. Do not use the `Protocol:` line to decide if a test completed. A handshake
+   that fails prints `Protocol: TLSv1.3` too.
+3. Do not read the TLS version from the `New, TLSvX, Cipher is` line. That
+   line gives the version of the cipher, not the negotiated version. A TLS 1.1
+   handshake can print `New, TLSv1.0, Cipher is ECDHE-RSA-AES128-SHA`.
+4. For a test that completed, read the negotiated version from the
+   `Protocol:` line.
+5. For a test that completed, read the group from the
+   `Negotiated TLS1.3 group:` line. Write the name of that group in the
+   report, also for test A2.
 
 Read the output with these rules.
 
@@ -86,7 +100,7 @@ Read the output with these rules.
 | `Negotiated TLS1.3 group: X25519MLKEM768` (or another ML-KEM group) | The handshake used a post-quantum key exchange. |
 | A `Peer Temp Key:` line, for example `Peer Temp Key: X25519, 253 bits` or `Peer Temp Key: ECDH, prime256v1, 256 bits`, and no `Negotiated TLS1.3 group` line with an ML-KEM group | The handshake used a classical key exchange. |
 | `Negotiated TLS1.3 group: <NULL>` and `Cipher is (NONE)`, with `alert handshake failure`, with `closed`, or with a timeout | The test did not complete. The server refused the offered groups or the TLS version. |
-| `New, TLSv1.2, Cipher is ...` with a cipher name in test C | The endpoint accepts TLS 1.2. A TLS 1.2 handshake is always classical. |
+| A cipher name in the `Cipher is` line and `Protocol: TLSv1.2` in test C | The endpoint accepts TLS 1.2. A TLS 1.2 handshake is always classical. |
 | `Peer signature type: ecdsa_...` or `rsa_...` | The server proved its identity with a classical signature. |
 | `Public Key Algorithm: id-ecPublicKey` or `rsaEncryption` in test D | The certificate is classical. |
 | `ML-DSA` in test D | The certificate is post-quantum. |
@@ -117,8 +131,11 @@ In a mode with cloud access, also find the owner of each endpoint.
    "no DNS tool" in "Not checked".
 2. Compare the result with the load balancers, distributions and domains from
    the inventory of the provider files.
-3. A `run.app` hostname and a hostname that resolves to `ghs.googlehosted.com`
-   are Google endpoints of the user's project. They are not third parties.
+3. These hostnames are provider endpoints of the user's project or account.
+   They are not third parties: a `run.app` hostname, a hostname that resolves
+   to `ghs.googlehosted.com`, an `execute-api.REGION.amazonaws.com` hostname
+   and a `lambda-url.REGION.on.aws` hostname. The user cannot change the TLS
+   setting of a `run.app` endpoint or of a Lambda function URL.
 4. If the endpoint belongs to a third party, for example a CDN that is not in
    the audited account, add the trap `EDGE-NOT-YOURS`. The test describes that
    third party.
