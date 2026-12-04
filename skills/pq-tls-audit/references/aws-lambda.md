@@ -56,10 +56,13 @@ A call from a function to an HTTPS endpoint is a `service-service` hop. Read
    `AWS-LAMBDA-CRYPTO-POLICY`. If `arch` is `x86_64`, add the note "measured
    on `arm64` only".
 2. `opensslConf` is not `null`: the function replaces the OpenSSL
-   configuration. Status `UNKNOWN`. Add the note "in D12, an empty
-   configuration file gave `X25519MLKEM768`".
+   configuration. Status `UNKNOWN`, evidence type `-`. In the `Evidence`
+   cell, write `OPENSSL_CONF=VALUE` and "a handshake record of the function
+   decides; in D12, an empty configuration file gave `X25519MLKEM768`". A
+   configuration fact does not prove `PQ`.
 3. Each other runtime, and each function with `package` `Image`: status
-   `UNKNOWN`. Add the note "measured for `python3.13` only".
+   `UNKNOWN`, evidence type `-`. In the `Evidence` cell, write the runtime
+   and "measured for `python3.13` only".
 4. Write one row for each group of functions with the same runtime and the
    same rule, not one row for each function. Write the number of functions in
    the `From` cell.

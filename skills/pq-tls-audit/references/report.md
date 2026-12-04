@@ -8,7 +8,7 @@ the findings by priority, then by trap ID, then by entry point name. Write
 ```markdown
 # Post-quantum TLS audit report
 
-- Skill version: 1.4.0
+- Skill version: 1.4.1
 - Date (UTC): YYYY-MM-DD
 - Mode: hostnames-only | gcp | aws | gcp+aws
 - Scope: <projects, account, Regions, hostnames>
@@ -55,7 +55,8 @@ Rules for the cells:
 2. `Evidence` for `config`: the field and its value, for example
    `SslPolicy=ELBSecurityPolicy-2016-08`.
 3. `Evidence` for `docs`: the statement ID from `evidence.md`, for example `D4`.
-4. `Evidence` for `UNKNOWN`: the test that would decide the status.
+4. `Evidence` for `UNKNOWN`: the test that would decide the status. If a rule
+   gives a configuration fact for the row, write that fact first.
 5. `TLS 1.2 accepted`: `yes`, `no` or `not tested`.
 6. `Certificate`: the public key algorithm from test D, or `not tested`.
 7. `Traps`: the trap IDs with a comma between them, or `-`.
@@ -93,12 +94,23 @@ Rules for "Not checked". Always write these lines when they are true:
 
 ## Priority
 
-Each trap has a priority in the file that defines it.
+The priority tells the user what to do first. It depends on two facts: where
+the hop is, and if the user can change it.
 
-Priority rules for a row with no trap:
+1. P1: a `CLASSICAL` or `NO-TLS` hop that clients on the public internet use
+   or that crosses the public internet, and the user can make it better. "The
+   user can make it better" means one of these: a setting makes the hop `PQ`,
+   a setting changes `NO-TLS` to TLS, or the rule names an architecture
+   change that makes the hop `PQ`.
+2. P2: a `CLASSICAL` or `NO-TLS` hop inside the provider network. Also a
+   `CLASSICAL` hop that no setting of the user changes, on the public
+   internet or not. For a hop with no setting, start the line with "Record
+   the risk." Then write the architecture option that the trap gives, if it
+   gives one. Do not write a P1 line whose text says that no setting changes
+   the hop.
+3. P3: an `UNKNOWN` hop, and a trap that is for information.
 
-1. P1: a `CLASSICAL` or `NO-TLS` hop that crosses the public internet.
-2. P2: a `CLASSICAL` or `NO-TLS` hop inside the provider network.
-3. P3: an `UNKNOWN` hop.
+Each trap has a priority in the file that defines it. Those priorities obey
+these rules. Use these rules for a row with no trap.
 
 Stop after you print the report. Do not offer to apply the changes.

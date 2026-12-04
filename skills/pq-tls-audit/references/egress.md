@@ -16,7 +16,9 @@ not tell you which endpoints it calls.
 ## Inventory
 
 1. Cloud Run: use the inventory of `gcp-cloud-run.md`. Read the image of each
-   container in `spec.template.spec.containers[].image`.
+   container. For a service, the path is
+   `spec.template.spec.containers[].image`. For a job, the path is
+   `spec.template.spec.template.spec.containers[].image`.
 2. Lambda: use the inventory of `aws-lambda.md`. Read `runtime`, `arch`,
    `package` and `opensslConf`.
 3. For each other workload, use the data that the user gives: the image, the
@@ -41,7 +43,12 @@ In the two configuration files, look for a `Groups` line. A `Groups` line
 with no ML-KEM group stops the post-quantum offer, also with OpenSSL 3.5.
 
 If you do not have permission, or the image has no shell tools, do not guess
-the library from the image name. Ask the user, or use rule 7 below.
+the library from the image name. In a run with no questions, you do not have
+permission. Use rule 7 below.
+
+A fact that you read from an image or from a configuration tells you what
+the client can offer. It can prove `CLASSICAL`. It cannot prove `PQ`. A `PQ`
+status needs a handshake record (rule 1).
 
 ## Rules for the `client-edge` hop and the `edge-backend` hop
 
@@ -68,16 +75,26 @@ point.
    `config`. Write the version line as evidence. Add the note "OpenSSL before
    3.5 has no ML-KEM group without an added provider (D16)".
 6. The OpenSSL version is 3.5.0 or later, with no `Groups` line: the workload
-   offers `X25519MLKEM768` by default (D16). If the destination is known and
-   test A of `openssl-tests.md` completes against it, the status is `PQ`,
-   evidence type `config`, with the note "the client offers the group and the
-   destination accepts it; no handshake of the workload was read". If the
-   destination is not known or you cannot test it, the status is `UNKNOWN`,
-   with the note "the client offers `X25519MLKEM768`; the destination
-   decides".
-7. You do not know the TLS library: status `UNKNOWN`. Do not write one row
-   for each workload. Write one line in "Not checked": "Workload egress: the
-   TLS library of each image decides. Not checked for N workloads."
+   can offer `X25519MLKEM768` by default (D16). Status `UNKNOWN`, evidence
+   type `-`. In the `Evidence` cell, write the version line, "no `Groups`
+   line", and "a handshake record of the workload decides". Do not write
+   `PQ`, also if the destination accepts `X25519MLKEM768` in test A.
+7. You did not read the TLS library: status `UNKNOWN`, evidence type `-`. In
+   the `Evidence` cell, write "image `IMAGE`; TLS library not read; a
+   handshake record of the workload decides".
+
+Rows for Cloud Run. Always write them. Do not replace them with a line in
+"Not checked".
+
+1. Make one group for each different image. Put the services and the jobs
+   that use the image in the group.
+2. Write one hop 3 row for each group. The `From` cell has the image and the
+   names of the services and jobs. The `To` cell is "outbound HTTPS", or the
+   endpoint that the user names.
+3. Sort the rows by the image name.
+4. Also write one line in "Not checked" for all the `UNKNOWN` rows together:
+   "Workload egress: N images have the status `UNKNOWN`. A handshake record
+   of each workload decides."
 
 An application can set its own groups in code. Rules 4 to 6 describe the
 default of the library. A `measured` result has priority.
@@ -87,10 +104,11 @@ default of the library. A `measured` result has priority.
 This file has no traps of its own. `aws-lambda.md` defines
 `AWS-LAMBDA-CRYPTO-POLICY`.
 
-Priority of a row with no trap: P1 for a `CLASSICAL` hop to an endpoint on
-the public internet, P2 for a `CLASSICAL` hop in the provider network. The
-change for rule 5 is a base image with OpenSSL 3.5 or later. The change for
-rule 4 is to add `X25519MLKEM768` to the `Groups` line.
+Priority of a `CLASSICAL` row with no trap: P1 for a hop to an endpoint on
+the public internet, or if the destination is not known. P2 for a hop in the
+provider network. The user can change these hops. The change for rule 5 is a
+base image with OpenSSL 3.5 or later. The change for rule 4 is to add
+`X25519MLKEM768` to the `Groups` line. An `UNKNOWN` row is P3.
 
 ## Evidence
 

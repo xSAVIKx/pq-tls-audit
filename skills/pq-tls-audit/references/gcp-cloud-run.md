@@ -14,22 +14,28 @@ Cloud Run API is not enabled, the project has no services.
 
 Read these fields of each service:
 
-- `status.url` and the annotation `run.googleapis.com/urls`: the `run.app`
-  URLs.
+- The annotation `run.googleapis.com/urls`: a JSON list of the `run.app`
+  URLs. A service usually has two: `NAME-PROJECT_NUMBER.REGION.run.app` and
+  `NAME-HASH.a.run.app`. `status.url` is one of them.
 - The annotation `run.googleapis.com/ingress`: `all`, `internal` or
   `internal-and-cloud-load-balancing`.
 - The annotation `run.googleapis.com/default-url-disabled`: `true` means that
   the service has no `run.app` entry point.
-- `spec.template.spec.containers[].image`: the image, for `egress.md`.
+- `spec.template.spec.containers[].image`: the image, for `egress.md`. For a
+  job, the path is `spec.template.spec.template.spec.containers[].image`.
 
 A service that is the backend of a serverless NEG is also behind a load
 balancer. `gcp.md` gives the rows of that load balancer.
 
 ## Rules for the `client-edge` hop
 
-1. Each `run.app` URL is an entry point, unless the default URL is disabled.
-   It is a Google endpoint of the project. Do not add the trap
-   `EDGE-NOT-YOURS`.
+1. Each service is one entry point, unless the default URL is disabled.
+   Write one row for each service, not one row for each URL. In the
+   `Endpoint` cell, write all the hostnames of `run.googleapis.com/urls`,
+   with a comma between them. Test only the first hostname of the sorted
+   list. The two URL forms of a service gave the same results in a test run.
+   If the annotation is absent, use `status.url`. A `run.app` URL is a Google
+   endpoint of the project. Do not add the trap `EDGE-NOT-YOURS`.
 2. The result of `openssl-tests.md` decides the status. A `run.app` URL
    negotiated `X25519MLKEM768` with no setting (D14).
 3. A `run.app` endpoint accepts `X25519MLKEM768` and pure `MLKEM1024`. It
@@ -66,7 +72,8 @@ suite and the JA3 and JA4 fingerprints, but no variable gives the group
 ## Rules for the calls that a service or a job makes
 
 A call from a container to an HTTPS endpoint is a `service-service` hop. Read
-`egress.md` and use its rules. Cloud Run does not change the handshake of the
+`egress.md` and use its rules. Always write the hop 3 rows that `egress.md`
+gives for Cloud Run: one row for each different image. Cloud Run does not change the handshake of the
 container (D16). The annotations `run.googleapis.com/vpc-access-connector`
 and `run.googleapis.com/vpc-access-egress` show that egress goes through a
 VPC. In that case, add the note "measured with direct internet egress only".
