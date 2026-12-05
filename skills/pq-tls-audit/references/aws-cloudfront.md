@@ -6,9 +6,20 @@ Run each command with `--output json`. CloudFront is global.
 
 ## Inventory
 
-1. `aws cloudfront list-distributions`. If the account has no distribution,
-   this command prints nothing. That means "no distributions". Do not run it
-   again with other options.
+Caution: the full output of `aws cloudfront list-distributions` contains
+the custom headers that CloudFront sends to each origin. They can hold
+secrets. Use the `--query` text below as it is. Do not run
+`aws cloudfront get-distribution` or `aws cloudfront get-distribution-config`.
+
+1. `aws cloudfront list-distributions`, with this `--query` text:
+
+   ```sh
+   aws cloudfront list-distributions --output json --query 'DistributionList.Items[].{Id:Id,DomainName:DomainName,Aliases:Aliases.Items,ViewerCertificate:ViewerCertificate,Origins:Origins.Items[].{Id:Id,DomainName:DomainName,S3OriginConfig:S3OriginConfig,CustomOriginConfig:CustomOriginConfig,VpcOriginConfig:VpcOriginConfig},DefaultCacheBehavior:DefaultCacheBehavior.{TargetOriginId:TargetOriginId,ViewerProtocolPolicy:ViewerProtocolPolicy},CacheBehaviors:CacheBehaviors.Items[].{PathPattern:PathPattern,TargetOriginId:TargetOriginId,ViewerProtocolPolicy:ViewerProtocolPolicy}}'
+   ```
+
+   If the account has no distribution, this command prints `null` or
+   nothing. That means "no distributions". Do not run it again with other
+   options.
 2. `aws cloudfront get-vpc-origin --id ID`, for each VPC origin of a
    distribution
 
@@ -42,8 +53,15 @@ Rules 1 to 3 are for the `client-edge` hop. Rules 4 to 10 are for the
 8. A VPC origin (`VpcOriginConfig`): read `OriginProtocolPolicy` from
    `get-vpc-origin`. Then use rule 5, 6 or 7.
 9. Add the trap `AWS-CF-ORIGIN` to each `CLASSICAL` row of a distribution.
-   A `NO-TLS` row has no trap. Its priority is P1, and the change is
-   `OriginProtocolPolicy: https-only`.
+   A `NO-TLS` row has no trap. Its priority and its change depend on the
+   origin:
+   - A custom origin on the internet: P1. The change is
+     `OriginProtocolPolicy: https-only`.
+   - An S3 website endpoint: P1. `https-only` is not possible, because an S3
+     website endpoint has no HTTPS (D23). The change is an S3 bucket origin
+     (`S3OriginConfig`) with origin access control.
+   - A VPC origin: P2. The hop is in the AWS network. The change is
+     `OriginProtocolPolicy: https-only`.
 10. If the origin is a load balancer, an API or a Lambda function URL of the
     same account, also write its own hops with `aws-elb.md`,
     `aws-apigateway.md` or `aws-lambda.md`.
@@ -56,4 +74,4 @@ Rules 1 to 3 are for the `client-edge` hop. Rules 4 to 10 are for the
 
 ## Evidence
 
-This file uses D4, D5 and D9 of `evidence.md`.
+This file uses D4, D5, D9 and D23 of `evidence.md`.

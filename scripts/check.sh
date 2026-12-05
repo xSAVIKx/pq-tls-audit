@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Checks that each reference file that SKILL.md names exists, that each reference file is named in
 # SKILL.md, that each evidence ID has a line in evidence.md, that SKILL.md has fewer than 200 lines,
-# and that the version is the same in SKILL.md, plugin.json and CHANGELOG.md.
+# and that the version is the same in SKILL.md (front matter and body), plugin.json, report.md and
+# CHANGELOG.md.
 # It also checks the syntax of the scripts in scripts/ with sh -n, and runs shellcheck when it is installed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -25,9 +26,16 @@ if [ "$lines" -ge 200 ]; then echo "TOO LONG: SKILL.md has $lines lines, the lim
 v_skill=$(sed -n 's/^  version: "\(.*\)"$/\1/p' "$skill/SKILL.md")
 v_plugin=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' .claude-plugin/plugin.json)
 if [ "$v_skill" != "$v_plugin" ]; then echo "VERSION: SKILL.md $v_skill, plugin.json $v_plugin"; fail=1; fi
-for f in "$skill/SKILL.md" "$skill/references/report.md" CHANGELOG.md; do
-  if ! grep -q "$v_skill" "$f"; then echo "VERSION $v_skill not in $f"; fail=1; fi
-done
+if [ -z "$v_skill" ]; then echo "VERSION: no version in the front matter of SKILL.md"; fail=1; fi
+if ! grep -qxF "Version: $v_skill" "$skill/SKILL.md"; then
+  echo "VERSION: no line 'Version: $v_skill' in the body of SKILL.md"; fail=1
+fi
+if ! grep -qxF -- "- Skill version: $v_skill" "$skill/references/report.md"; then
+  echo "VERSION: no line '- Skill version: $v_skill' in report.md"; fail=1
+fi
+if ! grep -q "^## $v_skill - " CHANGELOG.md; then
+  echo "VERSION: no heading '## $v_skill - DATE' in CHANGELOG.md"; fail=1
+fi
 
 for f in scripts/*.sh scripts/setup/*.sh; do
   if ! sh -n "$f"; then echo "SYNTAX: $f"; fail=1; fi
