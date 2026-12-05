@@ -147,7 +147,9 @@ Rules 1 to 5 are for the `client-edge` hop. Rules 6 to 9 are for the
 6. The domain key exchange policy does not configure the connection from Front
    Door to the origin. That connection is separate (D53, D54).
 7. A route with `forwardingProtocol` `HttpOnly`: status `NO-TLS`, evidence type
-   `docs`, evidence `D54`. Add the trap `AZ-AFD-HTTP-ORIGIN`.
+   `config`. The `Evidence` cell is `forwardingProtocol=HttpOnly`, with the
+   note "D54". You read a setting, and `config` has priority over `docs`.
+   Add the trap `AZ-AFD-HTTP-ORIGIN`.
 8. A route with `HttpsOnly`, or with `MatchRequest` and an HTTPS request:
    status `UNKNOWN` from docs, evidence `D54`. Front Door supports TLS 1.2
    and TLS 1.3 to the origin. The pages that were read give no group for
@@ -187,7 +189,8 @@ Rules 1 to 4 are for the `client-edge` hop. Rules 5 and 6 are for the
    (D56). The page gives no group. The status is `UNKNOWN` from docs,
    evidence `D56`.
 6. An HTTP setting with `protocol` `Http`: status `NO-TLS`, evidence type
-   `docs`, evidence `D56`. The gateway terminates TLS, and the traffic then
+   `config`. The `Evidence` cell is `protocol=Http`, with the note "D56".
+   The gateway terminates TLS, and the traffic then
    flows unencrypted to the backend (D56). Add the trap
    `AZ-APPGW-BACKEND-HTTP`. Use the HTTP setting that the routing rule uses.
 
@@ -204,8 +207,7 @@ hop.
 2. The backend side supports TLS 1.2 by default. TLS 1.3 to the backend is
    optional (D57). The page gives no group. The status is `UNKNOWN` from
    docs, evidence `D57`.
-3. An API whose `serviceUrl` starts with `http://`: status `NO-TLS`. This
-   is the one rule in this file that has no documentation page. The evidence
+3. An API whose `serviceUrl` starts with `http://`: status `NO-TLS`. This rule has no documentation page. The evidence
    type is `config`, and the Evidence cell is the field and its value, for
    example `serviceUrl=http://...`. Add the trap `AZ-APIM-BACKEND-HTTP`. A
    policy in the API can change the backend. You did not read policies, so

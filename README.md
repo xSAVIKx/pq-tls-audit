@@ -393,8 +393,10 @@ The directory `evals/` has a small kit to test the skill.
   check. A report that passes can still have a wrong status. A person or a
   harness must check the statuses against the scenarios.
 - `evals/fixtures/` has reports that pass (`valid-*.md`) and reports that fail
-  on purpose (`invalid-<rule>-*.md`). Each invalid report breaks one rule. The
-  names in the fixtures are examples.
+  on purpose (`invalid-<rule>-*.md`). Each invalid report breaks one rule. Its
+  first line, `<!-- expect: RULE -->`, names that rule, and `scripts/check.sh`
+  checks that the report fails for that rule only. The names in the fixtures
+  are examples.
 - `evals/scenarios.md` has prompt scenarios for a run from start to end. Each
   one gives the situation, the tools, the expected statuses and the traps.
 

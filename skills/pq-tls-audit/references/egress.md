@@ -96,7 +96,8 @@ Rows for Cloud Run. Always write them. Do not replace them with a line in
 
 1. Make one group for each different image. Put the services and the jobs
    that use the image in the group.
-2. Write one hop 3 row for each group. The `From` cell has this form:
+2. Write one hop 3 row for each group. If the user names more than one
+   endpoint for a group, write one row for each endpoint. The `From` cell has this form:
    ``Cloud Run image `IMAGE`: service NAME, job NAME``. Start with the words
    "Cloud Run image". Put the image name in backticks, and put no other text
    in backticks. The `To` cell is "outbound HTTPS", or the endpoint that the

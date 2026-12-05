@@ -140,7 +140,9 @@ Cloudflare Load Balancing not read" in "Not checked".
    not read the mode, add the note "encryption mode not read".
 4. Cloudflare post-quantum key agreement works only with TLS 1.3 (D63). A
    value `off` gives the status `CLASSICAL`, evidence type `docs`, evidence
-   `D63, D72`. Add the trap `CF-TLS13-OFF`.
+   `D63, D72`. Add the trap `CF-TLS13-OFF`. If you cannot run the tests and
+   you cannot read `tls_1_3`, the status is `UNKNOWN` from docs, evidence
+   `D63`. Name test B in the `Evidence` cell.
 5. Cloudflare states that all websites and APIs that it serves over TLS 1.3
    support hybrid key agreement, and that the connection is post-quantum only
    if the client also supports it (D63). The groups are `X25519MLKEM768`

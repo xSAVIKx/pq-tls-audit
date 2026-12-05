@@ -37,11 +37,11 @@ independent reviews of this branch.
   example: no `PQ` for egress without a measurement, no P1 line for a trap that
   has no P1 priority, one Cloud Run row for each image). It prints one line for
   each violation and exits with 1. `check-report.sh --list-rules` prints the
-  rules that it does not check. `evals/fixtures/` has 10 valid and 8 invalid
+  rules that it does not check. `evals/fixtures/` has 11 valid and 9 invalid
   reports, and `evals/scenarios.md` has 16 prompt scenarios for a person or a
   later harness. `scripts/check.sh` runs the checker over the fixtures. It needs
   `python3`, and installs nothing.
-- `SKILL.md` is shorter: 164 lines, down from 199. No rule changes. Three
+- `SKILL.md` is shorter than on `next`. No rule changes. Three
   parts move to reference files that `SKILL.md` routes to. New
   `references/scope.md` has the scope commands for GCP and AWS, the AWS profile
   rule and the list of modes. The agent reads it when the user did not limit
@@ -287,6 +287,48 @@ independent reviews of this branch.
   - Eval kit: the checker has the rules `ADDRESS-LINE` and
     `BACKEND-PQ-CONFIG`, one new invalid fixture, and one new changed-copy
     test. The Envoy Gateway fixture cites D88, not D87.
+- Fixes after the last review before the 1.0.0 release (2026-12-05). The
+  fixes of 1.0.0 are in the 1.0.0 part below. The fixes of this branch:
+  - `SKILL.md`: the AWS profile rule is in rule 11 again. The Kubernetes
+    line has a `jq` filter for `kubectl get pods`. `hostnames-only` can read
+    a provider file for its `docs` rules.
+  - `scope.md`: if the user names the sources and GCP or AWS is not one of
+    them, the agent does not run the scope commands of that provider.
+  - `cloudflare.md`: with the requirement `["pqh"]`, a working connection is
+    `PQ` only for an origin that completes test A. The requirement applies
+    to TLS 1.3 only (D65). The page parameter has a rule for a URL with no
+    `?`. The token form for an old `curl` needs the permission of the user.
+    A new rule gives `UNKNOWN` when no test and no `tls_1_3` value exist.
+  - `kubernetes.md`: the `EnvoyProxy` command has a `jq` filter. The
+    evidence line names D80 to D85.
+  - `azure.md`: an `Http` backend setting and an `HttpOnly` route have the
+    evidence type `config`. The queries read the runtime and the image.
+    These queries were not run on an Azure account.
+  - `windows.md`: use PowerShell 7.3 or later for the `jq` filters. The
+    test B form keeps the lines with `error` and `errno`. This form was not
+    run again on Windows.
+  - `cloudflare.md`, `proxies.md`, `kubernetes.md`: the text "A hop that
+    fails" points to `openssl-tests.md`.
+  - `install-tools.sh`: without `--yes`, the script prints the plan and
+    changes nothing, also as root and with Homebrew. With an old OpenSSL
+    and empty package lists, it reads the lists again before it selects the
+    container fallback. Tested in `debian:12`, `debian:13` and
+    `alpine:3.22` containers. Not tested on macOS.
+  - `check-tools.ps1`, `lib.ps1`: a tool that exits with an error shows
+    `unknown-version`, not the error line. A `.cmd` file starts with
+    `cmd.exe /d /s /c`. Parsed and run with PowerShell 7.4 on Linux. Not run
+    on Windows.
+  - `scripts/lab/`: `--rmi` removes only the images that the run pulled. The
+    Kubernetes labs check the programs before they delete a cluster. No
+    full lab run was done after the change.
+  - `check-report.py`, `report.md`, fixtures: each invalid fixture names its
+    rule in the first line, and `check.sh` checks that rule. `P1-ROW`
+    reads the name cells only and accepts an origin row for
+    `EDGE-NOT-YOURS`. `ADDRESS-LINE` needs the two sentences and ignores an
+    IP address endpoint. Two Cloud Run rows with one image and two
+    endpoints are valid. An empty table keeps its header lines. The
+    `Certificate` cell is the line of test D, for example `id-ecPublicKey`.
+    11 valid and 9 invalid fixtures.
 
 ## 1.0.0 - 2026-12-05
 

@@ -134,7 +134,8 @@ and the trap is `HANDSHAKE-FAILS`, priority P1. `references/openssl-tests.md`,
    them. If the scope says "do not ask questions", do not ask. Test the
    endpoints that you find in the inventory.
 2. If the user limits the audit to hostnames, the mode is `hostnames-only`:
-   no cloud access. Do `references/openssl-tests.md` only.
+   no cloud access. Do `references/openssl-tests.md`. Read a provider file
+   only when that file sends you to its `docs` rules.
 3. If not, read `references/scope.md` and do its steps. They find the GCP
    projects, the AWS account and its Regions, and they select the mode.
 4. If a provider is not in scope, do not write rows for it. Name it in the

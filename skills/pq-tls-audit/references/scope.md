@@ -28,7 +28,8 @@ provider in "Not checked".
 
 ## Select the mode
 
-- `hostnames-only`: no cloud access. Do `references/openssl-tests.md` only.
+- `hostnames-only`: no cloud access. Do `references/openssl-tests.md`. Read a
+  provider file only when that file sends you to its `docs` rules.
 - `gcp`, `aws`, `azure`, `cloudflare`, `kubernetes`, `proxies`: do the
   file of each source in scope. Join the names with `+`, for example
   `gcp+aws`. `references/report.md` gives the order.
