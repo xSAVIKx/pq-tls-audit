@@ -235,13 +235,15 @@ after 5 seconds), and the commands of `openssl-tests.md` as written in Git
 Bash (`timeout` exit code 124 after 5 seconds). Each form ran in its own
 `pwsh` process, and no `openssl` process was left after all forms ended.
 `Wait-Job -Timeout` does not stop the job. The forms of `windows.md` now
-also call `Stop-Job`. That addition was tested with PowerShell 7.5.0 on
-Linux only (D100 in `evidence.md`): it stopped the process and removed the
-job. `SYSTEM` has no `winget` on the
-`PATH`. The test called `winget.exe` from the directory of App Installer.
+also call `Stop-Job`. A second Windows run (one `pwsh` session for all forms,
+PowerShell 7.6.10) showed that `Stop-Job` ends the `openssl` process and the
+job, and that `Wait-Job -Timeout` alone leaves both (D100 in `evidence.md`).
+On that image, `winget.exe` does not start as `SYSTEM`. The winget tests ran as
+a local administrator, after App Installer and its source package were
+registered for that user.
 
 Not tested: Windows 11 and Windows 10 desktops, ARM64, the Server Core image,
-Scoop, FireDaemon OpenSSL, the `Stop-Job` forms of `windows.md` on Windows,
+Scoop, FireDaemon OpenSSL,
 winget in a session of a person (with a UAC prompt), an install with
 `-WithCloudCli`, a Linux distribution in WSL, an agent session on Windows, and
 Windows PowerShell 5.1, which the scripts do not support.

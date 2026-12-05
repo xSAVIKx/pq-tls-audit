@@ -213,7 +213,13 @@ foreach ($c in $cmds) {
   $null | & $exe @rest 2>&1 | ForEach-Object { Write-Output "  $_" }
   $code = $LASTEXITCODE
   Write-Output "  exit code: $code"
-  if ($code -ne 0) { $failed++ }
+  # winget gives -1978335189 (0x8A15002B, no applicable upgrade) when the package is already installed
+  # (measured on Windows Server 2025, winget 1.29.380). The check in section 7 still finds a missing tool.
+  if ($c[0] -eq 'winget' -and $code -eq -1978335189) {
+    Write-Output '  The package is already installed. This is not a failure.'
+  } elseif ($code -ne 0) {
+    $failed++
+  }
 }
 
 # ---- 7. Check the result ----

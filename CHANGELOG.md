@@ -251,7 +251,9 @@ independent reviews of this branch.
   author checked each finding against a primary source or with a test.
   - Windows: the PowerShell 7 forms of `windows.md` now call `Stop-Job`.
     `Wait-Job -Timeout` alone does not stop the `openssl` process (D100,
-    measured with PowerShell 7.5.0 on Linux, not on Windows). `windows.md`
+    measured with PowerShell 7.5.0 on Linux and with PowerShell 7.6.10 on
+    Windows Server 2025). `install-tools.ps1` does not count the winget code
+    -1978335189 (already installed) as a failure. `windows.md`
     gives the Scoop path with `$HOME`, the `$env:NAME` form, the rule for
     one line with no `\`, and how to find the shell. `SKILL.md` sends a
     Windows shell to `windows.md` before the OpenSSL check.
