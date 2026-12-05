@@ -28,18 +28,24 @@ Read the TLS library of a container image only with the permission of the
 user (rule 6 of `SKILL.md`). These commands start a local container with no
 network. They change nothing in the cloud account. Replace `IMAGE`.
 
+`--network none` is for the container only. If the image is not on the local
+machine, Docker pulls it from its registry before the container starts. The
+permission of the user must include that pull.
+
 1. `docker run --rm --network none --entrypoint openssl IMAGE version`
 2. For a Python image, if command 1 finds no `openssl` program:
    `docker run --rm --network none --entrypoint python3 IMAGE -c "import ssl; print(ssl.OPENSSL_VERSION)"`
 3. `docker run --rm --network none --entrypoint cat IMAGE /etc/ssl/openssl.cnf`
 4. `docker run --rm --network none --entrypoint cat IMAGE /etc/crypto-policies/back-ends/opensslcnf.config`
+5. If command 3 finds no file:
+   `docker run --rm --network none --entrypoint cat IMAGE /etc/pki/tls/openssl.cnf`
 
 Command 4 fails with "No such file or directory" on an image with no
 system-wide crypto policy. That is a valid result. Amazon Linux 2023 has this
 file, and the OpenSSL configuration at `/etc/pki/tls/openssl.cnf` includes it.
 Debian images do not have it.
 
-In the two configuration files, look for a `Groups` line. A `Groups` line
+In the configuration files, look for a `Groups` line. A `Groups` line
 with no ML-KEM group stops the post-quantum offer, also with OpenSSL 3.5.
 
 If you do not have permission, or the image has no shell tools, do not guess

@@ -1,28 +1,51 @@
 # GCP: Cloud Run
 
-Load when: `gcloud run services list` returns a service.
+Load when: `gcloud run services list` returns a service, or `gcloud run jobs
+list` returns a job.
 
 Run each command with `--project=PROJECT_ID --format=json --quiet`. If the
-Cloud Run API is not enabled, the project has no services.
+Cloud Run API is not enabled, the project has no services and no jobs.
 
 ## Inventory
 
-1. `gcloud run services list`. It lists the services of all regions.
-2. `gcloud run services describe SERVICE --region=REGION`, if you need a
-   field that the list does not show
-3. `gcloud run jobs list`. Jobs have no URL. Use them for `egress.md` only.
+Caution: the full output of `gcloud run services list`, `gcloud run services
+describe` and `gcloud run jobs list` contains the environment variables of
+each container. They can hold secrets. Pipe each command into the `jq` filter
+below. Use the filter as it is.
+
+1. `gcloud run services list`, with this pipe. It lists the services of all
+   regions.
+
+   ```sh
+   gcloud run services list --project=PROJECT_ID --format=json --quiet | jq 'map({name: .metadata.name, region: .metadata.labels["cloud.googleapis.com/location"], annotations: .metadata.annotations, templateAnnotations: .spec.template.metadata.annotations, images: [.spec.template.spec.containers[]?.image], url: .status.url})'
+   ```
+
+2. `gcloud run jobs list`, with this pipe. Jobs have no URL. Use them for
+   `egress.md` only.
+
+   ```sh
+   gcloud run jobs list --project=PROJECT_ID --format=json --quiet | jq 'map({name: .metadata.name, region: .metadata.labels["cloud.googleapis.com/location"], templateAnnotations: .spec.template.spec.template.metadata.annotations, images: [.spec.template.spec.template.spec.containers[]?.image]})'
+   ```
+
+3. `gcloud run services describe SERVICE --region=REGION`, only if you need a
+   field that command 1 does not show. Add a pipe into `jq` with a filter
+   that names that field. Do not print `env`.
+
+If a project has jobs and no services, write no `client-edge` rows and no
+`edge-backend` rows from this file. Write the hop 3 rows of `egress.md`.
 
 Read these fields of each service:
 
-- The annotation `run.googleapis.com/urls`: a JSON list of the `run.app`
+- The annotation `run.googleapis.com/urls` (in `annotations`): a JSON list of the `run.app`
   URLs. A service usually has two: `NAME-PROJECT_NUMBER.REGION.run.app` and
-  `NAME-HASH.a.run.app`. `status.url` is one of them.
+  `NAME-HASH.a.run.app`. `status.url` (`url`) is one of them.
 - The annotation `run.googleapis.com/ingress`: `all`, `internal` or
   `internal-and-cloud-load-balancing`.
 - The annotation `run.googleapis.com/default-url-disabled`: `true` means that
   the service has no `run.app` entry point.
-- `spec.template.spec.containers[].image`: the image, for `egress.md`. For a
-  job, the path is `spec.template.spec.template.spec.containers[].image`.
+- `spec.template.spec.containers[].image` (`images`): the image, for
+  `egress.md`. For a job, the path is
+  `spec.template.spec.template.spec.containers[].image`.
 
 A service that is the backend of a serverless NEG is also behind a load
 balancer. `gcp.md` gives the rows of that load balancer.
@@ -42,10 +65,14 @@ balancer. `gcp.md` gives the rows of that load balancer.
    refuses `SecP256r1MLKEM768` and `SecP384r1MLKEM1024` (D14). If test A2
    completes, it completes with `MLKEM1024`.
 4. Ingress is `internal` or `internal-and-cloud-load-balancing`: test the URL
-   and write the row. The TLS handshake completes and is post-quantum, and
-   the HTTP response is 404 (D14, D21). Add the note "ingress `VALUE`: this
-   URL serves no application traffic from the internet". Do not write a line
-   in "What to change" for this row.
+   and write the row. With `internal-and-cloud-load-balancing`, the TLS
+   handshake completed and was post-quantum, and the HTTP response was 404
+   (D14). The documentation says that requests from the internet do not
+   reach the service with these two values (D21). Add the note "ingress
+   `VALUE`: this URL serves no application traffic from the internet". For
+   `internal`, also add the note "measured for
+   `internal-and-cloud-load-balancing` only". Do not write a line in "What to
+   change" for this row.
 5. If you cannot run the tests, the status is `PQ`, evidence type `docs`,
    evidence `D14`. Add the note "a measurement in one region".
 6. If test C completes, add the trap `TLS12-ACCEPTED`. A `run.app` endpoint
@@ -75,8 +102,8 @@ A call from a container to an HTTPS endpoint is a `service-service` hop. Read
 `egress.md` and use its rules. Always write the hop 3 rows that `egress.md`
 gives for Cloud Run: one row for each different image. Cloud Run does not change the handshake of the
 container (D16). The annotations `run.googleapis.com/vpc-access-connector`
-and `run.googleapis.com/vpc-access-egress` show that egress goes through a
-VPC. In that case, add the note "measured with direct internet egress only".
+and `run.googleapis.com/vpc-access-egress` (in `templateAnnotations`) show
+that egress goes through a VPC. In that case, add the note "measured with direct internet egress only".
 
 ## Traps
 

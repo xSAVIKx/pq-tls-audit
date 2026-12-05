@@ -49,9 +49,10 @@ Covered entry points:
   reads what the workload can offer, not which endpoints the workload calls.
 - It does not cover managed databases and caches, VPN and interconnect links,
   Cognito domains, App Runner, Global Accelerator, Gateway Load Balancers,
-  Cloud Run domain mappings, Cloud Run functions URLs, App Engine URLs,
-  Apigee, GCP API Gateway, Media CDN, the TLS libraries of workloads other
-  than Cloud Run and Lambda, and TLS pass-through routes.
+  VPC Lattice, AppSync, Cloud Run domain mappings, Cloud Run functions URLs,
+  App Engine URLs, Apigee, GCP API Gateway, Media CDN, Cloud Service Mesh,
+  the storage endpoints of S3 and Cloud Storage, the TLS libraries of
+  workloads other than Cloud Run and Lambda, and TLS pass-through routes.
 - The rules have dates. `references/evidence.md` gives the date of each
   statement. Providers change their defaults.
 
@@ -85,9 +86,15 @@ An allowlist entry for `gcloud` or `aws` also permits commands that write.
 This is one more reason to use read-only credentials. Add `"Bash(docker:*)"`
 only if you want the image checks.
 
-**Lambda environment variables.** `ReadOnlyAccess` lets the agent read the
-environment variables of Lambda functions. The skill gives a `--query` text
-that reads only the variable `OPENSSL_CONF`.
+**Secrets in the inventory.** Read-only credentials can read some secrets.
+`ReadOnlyAccess` lets the agent read the environment variables of Lambda
+functions and the custom origin headers of CloudFront distributions.
+`roles/run.viewer` lets the agent read the environment variables of Cloud
+Run services and jobs. The skill gives a `--query` text or a `jq` filter for
+each of these commands. The filter leaves out the environment variables and
+the headers, and reads only the Lambda variable `OPENSSL_CONF`. The filter is
+a rule in a text file, not an access control. Do not keep secrets in plain
+environment variables.
 
 ## Install
 

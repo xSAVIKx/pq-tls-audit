@@ -1,5 +1,47 @@
 # Changelog
 
+## 1.4.2 - 2026-12-05
+
+Corrections after an independent review of 1.4.1. The statements D6, D18 and
+D21 were checked again on 2026-12-05. The new commands and filters were
+tested on sample data only, not on a cloud account.
+
+- `aws-elb.md`: a target that you cannot reach behind a `-PQ-` listener is
+  `UNKNOWN`, not `PQ`. An offer of the load balancer does not prove the hop.
+  The test of a target that you can reach uses the hybrid groups and test B.
+- `aws-elb.md`: a `TCP` or `UDP` listener has the `edge-backend` status
+  `N/A`. A `TCP` target group is `NO-TLS` only behind a `TLS` listener. A
+  `CNSA2` listener with an `RFC9151` listener is `UNKNOWN`. Classic Load
+  Balancers have a `client-edge` rule and a rule for `InstanceProtocol`.
+- `gcp.md`: a target TCP proxy and a pass-through load balancer have the
+  `edge-backend` status `N/A`. A regional internet NEG validates no
+  certificate by default, for the two endpoint types (D18).
+- `SKILL.md`, `gcp.md`, `gcp-cloud-run.md`: a project with Cloud Run jobs and
+  no services now gets the egress rows. The Cloud Run commands have a `jq`
+  filter that leaves out the environment variables.
+- `gcp-cloud-run.md`: the HTTP 404 of an internal ingress was measured for
+  `internal-and-cloud-load-balancing` only.
+- `aws-apigateway.md`: `SecurityPolicy_TLS13_2025_EDGE` accepts TLS 1.3 only,
+  so it does not get `TLS12-ACCEPTED`. `get-stage` has its own `--query`
+  text. New rules for a VPC link of an HTTP API (D22) and for WebSocket API
+  integrations.
+- `aws-cloudfront.md`: `list-distributions` has a `--query` text that leaves
+  out the custom origin headers. A `NO-TLS` S3 website endpoint cannot use
+  `https-only` (D23). A `NO-TLS` VPC origin is P2.
+- `openssl-tests.md`: fixed Homebrew paths in place of a command
+  substitution, the container form of the tests, a limit for mutual TLS, and
+  a note for a provider hostname that is not in the inventory.
+- `egress.md`: Docker pulls an image that is not local, and
+  `/etc/pki/tls/openssl.cnf` is read when `/etc/ssl/openssl.cnf` is absent.
+- `report.md`: "plain HTTP that is open to clients" is no longer in the list
+  of things that the skill does not cover, because the provider files give
+  `NO-TLS` rows for it. VPC Lattice, AppSync, Cloud Service Mesh and the
+  storage endpoints of S3 and Cloud Storage are now in that list.
+- `README.md`: a warning about the secrets that read-only credentials can
+  read.
+- `scripts/check.sh`: checks the `Version:` line of `SKILL.md`, the version
+  line of `report.md` and the heading of `CHANGELOG.md`.
+
 ## 1.4.1 - 2026-12-04
 
 Corrections after two full runs of 1.4.0, one on GCP and one on AWS.
