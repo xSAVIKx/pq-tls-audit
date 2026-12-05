@@ -83,6 +83,9 @@ independent review of this branch.
   accepts plain HTTP gives HTTP 200 with no TLS in Envoy Gateway. Evidence IDs
   D93 to D97. `kubernetes-gaps.sh` has two new targets, `eg-more` and
   `ingress-hrr`, and the option `--reuse`.
+- `references/gcp.md`: the backend protocol `HTTP2` on the global external
+  Application Load Balancer, measured 2026-12-05. The backend hop stays
+  classical `x25519`. Only the ALPN value changes. Evidence ID D98.
 - `references/gcp.md`: more Google Cloud load balancer types, measured
   2026-12-05. A table finds the type from `loadBalancingScheme`, `region` and
   the target of a forwarding rule. The regional external and the regional

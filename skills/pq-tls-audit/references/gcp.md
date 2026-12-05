@@ -223,7 +223,8 @@ read `protocol`. Do rule 1 before rule 4.
    encrypts this traffic below TLS. The load balancing documentation does not
    say that this encryption is post-quantum."
 5. `protocol` is `HTTPS`, `HTTP2` or `SSL`: status `CLASSICAL`, evidence type
-   `docs`, evidence `D1, D7, D44`. Add the trap `GCP-BACKEND`. For a backend
+   `docs`, evidence `D1, D7, D44`. For `HTTP2`, the evidence is
+   `D1, D7, D44, D98`. Add the trap `GCP-BACKEND`. For a backend
    of a GKE Gateway, the evidence is `D1, D45`.
 
 Rule 5 does not depend on the SSL policy. The SSL policy changes the client
@@ -236,7 +237,10 @@ external Application Load Balancer, the global external proxy Network Load
 Balancer with `protocol: SSL`, and the GKE Gateway (D44, D45). Each one
 negotiated `x25519`. A
 `postQuantumKeyExchange: ENABLED` policy does not make the backend hop `PQ`.
-The protocol `HTTP2` was not measured.
+With `protocol: HTTP2`, the global external Application Load Balancer
+offered the same three groups and negotiated `x25519` (D98). Only the ALPN
+value changed (`h2`). The protocol `HTTP2` was not measured on the other
+types.
 
 If you can read a handshake log on the backend that shows the negotiated
 group, use it in place of rules 3 and 5. The evidence type is then `measured`.
