@@ -43,7 +43,66 @@ Build one entry point for each forwarding rule.
    `--project`.
 
 GKE Ingress and GKE Gateway create the same resources, so the lists include
-them.
+them. "GKE Gateway" below gives the rules for them.
+
+## Load balancer types
+
+Read `loadBalancingScheme`, `region` and `target` of each forwarding rule. A
+forwarding rule with no `region` key is global.
+
+| `loadBalancingScheme` | `region` | Target | Load balancer type |
+| --- | --- | --- | --- |
+| `EXTERNAL_MANAGED` | absent | target HTTPS proxy | Global external Application Load Balancer |
+| `EXTERNAL_MANAGED` | present | target HTTPS proxy | Regional external Application Load Balancer |
+| `INTERNAL_MANAGED` | present | target HTTPS proxy | Regional internal Application Load Balancer |
+| `INTERNAL_MANAGED` | absent | target HTTPS proxy | Cross-region internal Application Load Balancer |
+| `EXTERNAL_MANAGED` | absent | target SSL proxy | Global external proxy Network Load Balancer |
+| `EXTERNAL` | absent or present | target HTTPS proxy | Classic Application Load Balancer |
+| `EXTERNAL` | absent or present | target SSL proxy | Classic proxy Network Load Balancer |
+
+The author measured the lines 1, 2, 3 and 5 (D43, D44). The other lines have
+`docs` evidence only (D47). If a forwarding rule matches no line, write its
+`loadBalancingScheme` and its target in "Not checked".
+
+A regional target proxy uses a regional SSL policy. `gcloud compute
+ssl-policies list` shows the global policies and the regional policies. Read
+`region` of the policy that `sslPolicy` names.
+
+A backend bucket is a backend of an Application Load Balancer. It has no
+entry point of its own. A URL map points to it with a `defaultService` or a
+`service` value that contains `backendBuckets/`. The `client-edge` hop is the
+hop of the load balancer. The SSL policy of the target proxy applies to the
+paths of a backend bucket and to the paths of a backend service (D43).
+
+## GKE Gateway
+
+1. A forwarding rule of a GKE Gateway had a name that starts with `gkegw` in
+   the measurement (D45). The target proxy, the URL map and the backend
+   services had the same prefix.
+2. With the permission of the user, run
+   `kubectl get gateway,gcpgatewaypolicy -A`. Add `-o yaml` to read
+   `gatewayClassName` of each Gateway and `spec.default.sslPolicy` of each
+   `GCPGatewayPolicy`. `SKILL.md` does not name `kubectl`, so ask first. Do
+   not run a `kubectl` command that writes.
+3. The GatewayClass `gke-l7-global-external-managed` creates a global
+   external Application Load Balancer: a global forwarding rule with
+   `EXTERNAL_MANAGED`, a target HTTPS proxy, a URL map and backend services
+   with NEG backends (D45). Use the rules of this file for it.
+4. A Gateway has no SSL policy by default (D49). A `GCPGatewayPolicy` gives
+   the name of an SSL policy in `spec.default.sslPolicy`. The target HTTPS
+   proxy then shows that policy in `sslPolicy` (D45). Read the policy with
+   `gcloud compute ssl-policies list`. You do not need `kubectl` for the
+   status.
+5. The other GatewayClasses and GKE Ingress were not measured. Find the type
+   of the load balancer in the table above. Add the note "this GKE
+   GatewayClass was not measured" to the two hops.
+6. If a backend service of a Gateway has `protocol: HTTP`, add the trap
+   `GCP-GKE-APPPROTOCOL`. The status is `NO-TLS` (rule 4 of the
+   `edge-backend` rules). In the measurement, the Gateway ignored the
+   Ingress annotation `cloud.google.com/app-protocols` and made the backend
+   service with `protocol: HTTP`. The Gateway returned HTTP 503 for a pod
+   that served TLS. With `appProtocol: HTTPS` on the port of the Service,
+   the backend service changed to `protocol: HTTPS` (D45).
 
 If command 12 or command 13 returns a number that is not `0`, read
 `gcp-cloud-run.md`. Each Cloud Run service is also an entry point at its
@@ -61,14 +120,16 @@ external proxy Network Load Balancer and the classic proxy Network Load
 Balancer.
 
 1. If the target proxy has no `sslPolicy`, the defaults apply: profile
-   `COMPATIBLE`, minimum TLS 1.0, post-quantum key exchange enabled.
+   `COMPATIBLE`, minimum TLS 1.0, post-quantum key exchange enabled. Each
+   measured type negotiated `X25519MLKEM768` in this state (D43, D45).
 2. If the policy has `postQuantumKeyExchange` set to `ENABLED` or `DEFAULT`,
    or the field is absent, the load balancer permits `X25519MLKEM768`. The
    JSON output has no `postQuantumKeyExchange` key for a policy that never set
    it.
 3. If the policy has `postQuantumKeyExchange: DEFERRED`, the load balancer
    refuses `X25519MLKEM768` until October 2027. Status `CLASSICAL`, evidence
-   type `config`. Add the trap `GCP-DEFERRED`.
+   type `config`. Add the trap `GCP-DEFERRED`. Each measured type refused
+   test A and negotiated `X25519` in test B in this state (D43, D45).
 4. If `minTlsVersion` is not `TLS_1_3`, the endpoint accepts older TLS
    versions. Add the trap `TLS12-ACCEPTED`. Confirm with test C if you can.
 5. A target TCP proxy and a pass-through Network Load Balancer do not
@@ -80,7 +141,26 @@ Balancer.
 8. If you cannot run the tests of `openssl-tests.md`, for example for an internal address that your
    shell cannot reach, use rules 1 to 3. For rules 1 and 2 the status is `PQ`,
    evidence type `config`. Add the note "for clients that offer
-   `X25519MLKEM768` with TLS 1.3".
+   `X25519MLKEM768` with TLS 1.3". A regional internal Application Load
+   Balancer is such an address. The author measured it from a VM in the
+   same VPC network, and the results were the same as for the external
+   types (D43).
+9. If the result of a test is not the same as the configuration, read "Wait
+   before a second test" below.
+
+### Wait before a second test
+
+A change of an SSL policy does not apply immediately. The author measured
+one change for each type (D46). These times are not a guarantee.
+
+| Change | Time until the first classical handshake |
+| --- | --- |
+| Global SSL policy to `DEFERRED` (global Application Load Balancer, global proxy Network Load Balancer) | approximately 30 seconds. An earlier measurement gave 81 seconds (D15). |
+| Regional SSL policy to `DEFERRED` (regional external and regional internal Application Load Balancer) | 3 minutes 30 seconds to 4 minutes 30 seconds |
+| New `GCPGatewayPolicy` with a `DEFERRED` policy (GKE Gateway) | approximately 2 minutes 30 seconds |
+
+If the user changed a policy a short time before the test, wait 5 minutes
+and test again. Write the two results in the report if they are different.
 
 ## Rules for the `edge-backend` hop
 
@@ -96,7 +176,11 @@ read `protocol`. Do rule 1 before rule 4.
    Engine) or a backend bucket: the hop stays in the Google network. Status
    `UNKNOWN`. Do not add a trap. The backend service of a serverless NEG
    shows `protocol: HTTP` (D15). Do not use that value. This hop is not
-   `NO-TLS`.
+   `NO-TLS`. For a backend bucket, no handshake between the load balancer
+   and Cloud Storage is visible (D44), and the documentation says nothing
+   about this hop (D48). In the `Evidence` cell, write "no test from the
+   outside decides this hop (D44, D48)". A `PQ` client hop says nothing
+   about it.
 2. The backend is an internet NEG and the backend service `protocol` is
    `HTTP`: status `NO-TLS`, evidence type `config`. The hop can use the public
    internet. Add the trap `GCP-INTERNET-NEG`.
@@ -115,7 +199,20 @@ read `protocol`. Do rule 1 before rule 4.
    encrypts this traffic below TLS. The load balancing documentation does not
    say that this encryption is post-quantum."
 5. `protocol` is `HTTPS`, `HTTP2` or `SSL`: status `CLASSICAL`, evidence type
-   `docs`, evidence `D1, D7`. Add the trap `GCP-BACKEND`.
+   `docs`, evidence `D1, D7, D44`. Add the trap `GCP-BACKEND`. For a backend
+   of a GKE Gateway, the evidence is `D1, D45`.
+
+Rule 5 does not depend on the SSL policy. The SSL policy changes the client
+hop only. The regional external and the regional internal Application Load
+Balancer offered `x25519`, `secp256r1` and `secp384r1` to the backend with
+no policy, with `ENABLED` and with `DEFERRED` (D44). Each measured type
+offered these three groups and no ML-KEM group in each ClientHello that the
+log kept. The measured types are the two regional types, the global
+external Application Load Balancer, the global external proxy Network Load
+Balancer with `protocol: SSL`, and the GKE Gateway (D44, D45). Each one
+negotiated `x25519`. A
+`postQuantumKeyExchange: ENABLED` policy does not make the backend hop `PQ`.
+The protocol `HTTP2` was not measured.
 
 If you can read a handshake log on the backend that shows the negotiated
 group, use it in place of rules 3 and 5. The evidence type is then `measured`.
@@ -134,8 +231,9 @@ same for a post-quantum handshake and a classical handshake of one client
 | --- | --- | --- |
 | `GCP-INTERNET-NEG` | A GCP backend is an internet NEG. With `protocol` `HTTP`, the change is to set `HTTPS` or `HTTP2`. With `HTTPS` or `HTTP2`, no setting gives ML-KEM to this hop. Record the risk. The architecture option: move the origin into the Google network. The hop is then no longer on the public internet, but it is not `PQ`. | P1 for `protocol` `HTTP`, P2 for `HTTPS` or `HTTP2` |
 | `GCP-DEFERRED` | An SSL policy has `postQuantumKeyExchange: DEFERRED`. | P1 for a public proxy, P2 for an internal proxy |
-| `GCP-BACKEND` | A GCP backend service uses `HTTPS`, `HTTP2` or `SSL`. No setting gives ML-KEM to this hop. Record the risk. | P2 |
+| `GCP-BACKEND` | A GCP backend service uses `HTTPS`, `HTTP2` or `SSL`. No setting gives ML-KEM to this hop. The SSL policy does not change it. Record the risk. | P2 |
+| `GCP-GKE-APPPROTOCOL` | A backend service of a GKE Gateway has `protocol: HTTP`. The Gateway does not read the Ingress annotation `cloud.google.com/app-protocols`. The change is `appProtocol: HTTPS` on the port of the Service. The hop is then TLS, but it is `CLASSICAL`, not `PQ`. | P2 |
 
 ## Evidence
 
-This file uses D1, D7, D15, D17, D18 and D20 of `evidence.md`.
+This file uses D1, D7, D15, D17, D18, D20 and D43 to D49 of `evidence.md`.

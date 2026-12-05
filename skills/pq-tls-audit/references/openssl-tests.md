@@ -133,8 +133,10 @@ Limits of the test:
 
 1. The tests use TLS over TCP. They do not test HTTP/3 (QUIC).
 2. A load balancer that is less than 5 minutes old can give a wrong result.
-   A change of a TLS policy can need 2 minutes to apply. If the resource is
-   new, or the result is not the same as the configuration, test again later.
+   A change of a TLS policy needed between 18 seconds and 4 minutes
+   30 seconds in the measurements of the author (D46, D50). If the
+   resource is new, or the result is not the same as the configuration,
+   wait 5 minutes and test again.
 3. The tests send no client certificate. An endpoint that requires one
    (mutual TLS) can stop the handshake. That case was not measured. If no
    test completes and the configuration of the endpoint shows mutual TLS,

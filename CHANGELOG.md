@@ -19,6 +19,42 @@ Optional tool setup and a self-test, and a new reference for reverse proxies.
   auditor. `SKILL.md` routes to it. Evidence IDs D30 to D42 in `evidence.md`,
   measured 2026-12-05. A default Istio mesh is `CLASSICAL` on every measured hop.
 - `scripts/lab/kubernetes.sh`: rebuilds the Kubernetes lab with kind and helm.
+- `references/gcp.md`: more Google Cloud load balancer types, measured
+  2026-12-05. A table finds the type from `loadBalancingScheme`, `region` and
+  the target of a forwarding rule. The regional external and the regional
+  internal Application Load Balancer and the global external proxy Network
+  Load Balancer are `PQ` on the client hop by default and with `ENABLED`, and
+  `CLASSICAL` with `DEFERRED`. The backend hop is `CLASSICAL` (`x25519`) for
+  each measured type, and the SSL policy does not change it. The hop to a
+  backend bucket stays `UNKNOWN`. A new part "Wait before a second test" gives
+  the measured times of a policy change. `SKILL.md` names these types in the
+  line of `gcp.md`.
+- `references/gcp.md`: a new part "GKE Gateway". The GatewayClass
+  `gke-l7-global-external-managed` is a global external Application Load
+  Balancer. A `GCPGatewayPolicy` attaches the SSL policy. The read-only
+  command `kubectl get gateway,gcpgatewaypolicy -A` needs the permission of
+  the user. New trap `GCP-GKE-APPPROTOCOL`.
+- `references/aws-elb.md`: the Network Load Balancer is now measured. A `TLS`
+  listener has the same policy rules as an `HTTPS` listener. The hop to a
+  `TLS` target follows the policy of the listener. A `TCP` listener is end to
+  end, so the result is the result of the target. A target that the agent
+  cannot reach stays `UNKNOWN`. A new line says that App Runner and Global
+  Accelerator are not covered and not measured.
+- `references/evidence.md`: IDs D43 to D52. D43 to D46 and D50 to D52 are
+  measurements of 2026-12-05. D47 to D49 are provider documentation.
+- Corrections of older text that the new data contradicts. No older evidence
+  line changed.
+  - `aws-elb.md`, rule 8 of the `edge-backend` rules: the note "measured on
+    an Application Load Balancer only" was for each Network Load Balancer.
+    It is now only for a Network Load Balancer with more than one `TLS`
+    listener.
+  - `openssl-tests.md`: "A change of a TLS policy can need 2 minutes to
+    apply" is now "between 18 seconds and 4 minutes 30 seconds in the
+    measurements". A regional SSL policy on GCP needed up to 4 minutes
+    30 seconds.
+  - D15 gives 81 seconds for a global SSL policy. The new measurement gave
+    approximately 30 seconds. D15 stays as it is, and D46 names the two
+    values.
 
 - `scripts/setup/check-tools.sh`: prints one line for each tool that the skill
   uses. With `--strict` it exits 1 when a required tool is missing.
