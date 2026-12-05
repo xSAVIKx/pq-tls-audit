@@ -72,7 +72,13 @@ function Test-PqVersionGe([string]$Version, [int]$Major, [int]$Minor) {
 
 # Test-PqSslOk BIN: true when BIN is OpenSSL 3.5 or later and lists X25519MLKEM768.
 function Test-PqSslOk([string]$Bin) {
-  if (-not $Bin -or -not (Test-Path -LiteralPath $Bin -PathType Leaf)) { return $false }
+  if (-not $Bin) { return $false }
+  if (-not (Test-Path -LiteralPath $Bin -PathType Leaf)) {
+    # PQ_OPENSSL can be a command name, as in lib.sh. Find its file on the PATH.
+    $cmd = Get-Command $Bin -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $cmd) { return $false }
+    $Bin = $cmd.Source
+  }
   $v = Get-PqSslVersion $Bin
   if (-not $v -or -not (Test-PqVersionGe $v 3 5)) { return $false }
   $r = Invoke-PqNative -File $Bin -Arguments @('list', '-tls-groups') -TimeoutSec 15
@@ -106,7 +112,8 @@ function Get-PqOpenSslCandidate {
       $list.Add((Join-Path $pf 'OpenSSL-Win64\bin\openssl.exe'))
       $list.Add((Join-Path $pf 'OpenSSL-Win64-ARM\bin\openssl.exe'))
       $list.Add((Join-Path $pf 'OpenSSL\bin\openssl.exe'))
-      $list.Add((Join-Path $pf 'FireDaemon OpenSSL 3\bin\openssl.exe'))
+      # FireDaemon: the directory names are from the page of the vendor (4.x and 3.5). They were not measured.
+      foreach ($fd in 'FireDaemon OpenSSL 4', 'FireDaemon OpenSSL 3.5', 'FireDaemon OpenSSL 3') { $list.Add((Join-Path $pf "$fd\bin\openssl.exe")) }
     }
     $scoop = if ($env:SCOOP) { $env:SCOOP } else { Join-Path $HOME 'scoop' }
     foreach ($app in 'openssl', 'openssl-light') { $list.Add((Join-Path $scoop "apps\$app\current\bin\openssl.exe")) }
@@ -130,7 +137,10 @@ function Get-PqOpenSslCandidate {
 # Find-PqOpenSsl: the path of the first OpenSSL that qualifies, or empty.
 function Find-PqOpenSsl {
   foreach ($c in Get-PqOpenSslCandidate) {
-    if (Test-PqSslOk $c) { return $c }
+    if (Test-PqSslOk $c) {
+      if (Test-Path -LiteralPath $c -PathType Leaf) { return $c }
+      return (Get-Command $c -CommandType Application | Select-Object -First 1).Source
+    }
   }
   return ''
 }

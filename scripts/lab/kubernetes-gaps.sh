@@ -14,12 +14,13 @@
 #   ingress-hrr   : ingress-nginx and Traefik with default settings against a TLS 1.3 origin that accepts P-256 only.
 # Each case runs once. The origins are "openssl s_server -www -trace" in pods. The negotiated group comes from the trace
 # of the origin (ServerHello key_share, or the ServerKeyExchange curve in TLS 1.2), not from the client.
-# Usage: kubernetes-gaps.sh [--keep] [--out DIR] [--rmi] [--kind PATH] [TARGET ...]
+# Usage: kubernetes-gaps.sh [--keep] [--reuse] [--out DIR] [--rmi] [--kind PATH] [TARGET ...]
 #   TARGET  one of: envoy-gateway linkerd ingress eg-more ingress-hrr. With no TARGET, the first three run.
 #   --out   result directory (default: ./kubernetes-gaps-out). Use a path that the docker daemon can see.
 #   --kind  path of the kind binary (default: kind on PATH). Use a pinned release and check its sha256.
 #   --keep  do not delete the kind cluster at the end
-#   --reuse use the kind cluster that exists (a development aid; it skips the cluster setup)
+#   --reuse use the kind cluster that exists (a development aid; it skips the cluster setup). Give the --out directory
+#           of the run that made the cluster: it has the certificate. A target that ran before can fail the second time.
 #   --rmi   also remove the kindest/node images that this run pulled. It removes no other image.
 # Needs the same tools as kubernetes.sh: docker, kind, kubectl, helm, curl, python3, and an OpenSSL 3.5 or later on
 # the host (PQ_OPENSSL). The chart versions are the ones of kubernetes.sh. The script uses its own kubeconfig.
@@ -175,7 +176,8 @@ cluster_up() {
   kubectl get nodes -o wide | tee -a "$OUT/summary.txt"
   "$SSL" version | tee "$OUT/host-openssl.txt"
   "$SSL" req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -keyout "$W/key.pem" -out "$W/cert.pem" \
-    -days 2 -subj /CN=pqlab -addext subjectAltName=DNS:pqlab,DNS:pq.test,DNS:origin.lab.svc >/dev/null 2>&1
+    -days 2 -subj /CN=pqlab -addext subjectAltName=DNS:pqlab,DNS:pq.test,DNS:origin.lab.svc >/dev/null 2>&1 \
+    || { log "could not create the certificate with $SSL (OpenSSL 3.5 or later is needed; set PQ_OPENSSL)"; exit 1; }
   kubectl create ns lab >/dev/null
   kubectl -n lab create secret tls pqlab-tls --cert="$W/cert.pem" --key="$W/key.pem" >/dev/null
   # origin     : PQ (X25519MLKEM768 and X25519)
@@ -725,6 +727,10 @@ EOF2
 # ---- run ----
 if [ "$REUSE" -eq 1 ] && "$KIND" get clusters 2>/dev/null | grep -qx "$CLUSTER"; then
   "$KIND" export kubeconfig --name "$CLUSTER" >/dev/null 2>&1
+  if [ ! -f "$W/cert.pem" ] || [ ! -f "$W/key.pem" ]; then
+    log "--reuse: $W has no cert.pem and key.pem. Give the --out directory of the run that made the cluster."
+    exit 1
+  fi
 else
   cluster_up
 fi
