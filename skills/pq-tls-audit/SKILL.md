@@ -2,7 +2,7 @@
 name: pq-tls-audit
 description: Read-only audit of post-quantum TLS (ML-KEM, X25519MLKEM768 hybrid key exchange) on GCP and AWS, hop by hop. Azure and Cloudflare are covered from documentation only. It also has measured results for nginx, HAProxy, Caddy, Envoy, Traefik, ingress-nginx, Envoy Gateway, Istio, Linkerd and GKE Gateway. Use when the user asks if a site, load balancer, CDN, API or serverless service is quantum-safe or post-quantum, asks for a PQ TLS, PQC or ML-KEM check of Google Cloud load balancers, Cloud Run, Cloud CDN, AWS ALB, NLB, CloudFront, API Gateway, Lambda function URLs or the outgoing TLS of Cloud Run and Lambda code, or gives hostnames to test with openssl s_client. Checks client to edge, edge to backend and service to service, and prints a fixed-format report. It changes nothing.
 license: MIT
-compatibility: Needs a shell with openssl 3.5 or later. Needs gcloud for GCP and aws for AWS. Azure needs az, and Cloudflare needs curl and an API token. Uses grep, timeout and jq. dig, docker, kubectl and wrangler are optional. Needs a file write tool only if the user wants the report in a file.
+compatibility: Needs a shell with openssl 3.5 or later. On Windows, use WSL, Git Bash or PowerShell 7 (references/windows.md). Needs gcloud for GCP and aws for AWS. Azure needs az, and Cloudflare needs curl and an API token. Uses grep, timeout and jq. dig, docker, kubectl and wrangler are optional. Needs a file write tool only if the user wants the report in a file.
 metadata:
   version: "1.0.0"
   author: Yurii Serhiichuk
@@ -29,9 +29,10 @@ request in the same conversation.
    those commands return, `gcloud config list`, `gcloud auth list`,
    `aws sts get-caller-identity`, `aws configure list`, `openssl version`, `openssl list`,
    `openssl s_client`, `openssl x509 -noout`, and DNS lookups with `dig`, `host`
-   or `getent hosts`. With the permission of the user, these are also
-   permitted: the `docker run` commands of `references/egress.md` and of
-   `references/openssl-tests.md`, and the `kubectl get` commands of
+   or `getent hosts` (on Windows: `nslookup` or `Resolve-DnsName`). With the
+   permission of the user, these are also permitted: the `docker run`
+   commands of `references/egress.md` and of `references/openssl-tests.md`,
+   and the `kubectl get` commands of
    `references/kubernetes.md` and `references/gcp.md`. You can filter the
    output with `grep` and `jq`, and you can limit the time of a command with
    `timeout`. If the user asks for the report in a file, write that one file
@@ -59,7 +60,8 @@ request in the same conversation.
     `&&`, and do not use a loop. A pipe into `grep`, `jq` or `openssl x509` is
     permitted. Do not put the character `|` in a `grep` pattern. Use one `-e`
     for each text. Use `--format=json` with no field list in parentheses. A
-    permission allowlist can refuse a compound command.
+    permission allowlist can refuse a compound command. In PowerShell 7, the
+    forms of `references/windows.md` are permitted.
 11. Read the files of this skill with your file read tool, not with `grep`
     or `cat`. Do not print environment variables with `echo`, `env` or
     `printenv`. If the user names an AWS profile, add `--profile NAME` to
@@ -161,6 +163,7 @@ from a URL, get each reference file from the same base URL.
 | `references/proxies.md` | The user runs nginx, HAProxy, Caddy, Envoy or Traefik on a VM, in Kubernetes or as an origin. Also when a proxy sends to an origin that may have no ML-KEM ("When the origin has no ML-KEM") | none; the user names the proxy |
 | `references/kubernetes.md` | The user runs a Kubernetes ingress controller or a service mesh: ingress-nginx, Envoy Gateway, Istio (gateway, sidecar, ambient), Traefik as ingress, or Linkerd | none; the user names the data plane, or `kubectl get pods -A` shows it (with the permission of the user) |
 | `references/evidence.md` | A rule gives an evidence ID such as `D4`, and you want the statement or its source | none |
+| `references/windows.md` | The shell of the agent runs on Windows: PowerShell 7, Git Bash or WSL | none; `$IsWindows` is `True` in PowerShell, or `uname -s` starts with `MINGW` or `MSYS` in Git Bash |
 | `references/report.md` | Before you write the report | none |
 
 A detection command that returns an empty list means "no resources of that

@@ -163,6 +163,74 @@ Homebrew works.
 - Not checked: `brew` in a non-interactive shell on a real Mac, the real
   output of `brew info --json=v2`, and `selftest.sh` on macOS.
 
+**Windows.** The commands of the skill are POSIX shell commands. On Windows,
+run the agent in WSL or in Git Bash, and the commands work as written. In
+PowerShell 7, the agent uses the forms of `references/windows.md`. The
+scripts in `scripts/` have PowerShell 7 versions:
+
+```powershell
+pwsh -File scripts\setup\check-tools.ps1              # one line for each tool: found or MISSING
+pwsh -File scripts\setup\install-tools.ps1 -DryRun    # print the plan, change nothing
+pwsh -File scripts\setup\install-tools.ps1 -Yes       # run the plan
+pwsh -File scripts\selftest.ps1                       # check the OpenSSL tests and their parsing
+```
+
+`install-tools.ps1` knows winget, Scoop and Chocolatey. The order is winget,
+then Scoop, then Chocolatey. Without administrator rights, Scoop goes first,
+because it needs none. `-PackageManager` selects one. All three give the
+ShiningLight build of OpenSSL. Without `-Yes`, the script prints the plan and
+runs nothing. It never asks for administrator rights. When the plan needs
+them and the shell does not have them, it says so and stops with exit code 1.
+The installer of OpenSSL can leave its directory off the `PATH`. The scripts
+also look in `C:\Program Files\OpenSSL-Win64\bin`, in Scoop and in Git for
+Windows, and `check-tools.ps1` prints the path to use. On Linux and macOS, the
+`.ps1` scripts check and test, and `install-tools.ps1` names
+`install-tools.sh`.
+
+Package sources, checked on 2026-12-05:
+
+| Source | Package | OpenSSL version | Administrator rights |
+| --- | --- | --- | --- |
+| winget | `ShiningLight.OpenSSL.Light` | 4.1.1 (MSI, machine scope) | yes |
+| winget | `ShiningLight.OpenSSL.LTS.Light` | 3.5.6 | yes |
+| winget | `FireDaemon.OpenSSL` | 4.1.0 | yes |
+| Chocolatey | `openssl` | 4.1.1 (full ShiningLight build, 312 MB download) | yes |
+| Scoop (main bucket) | `openssl`, `openssl-light` | 4.1.1 | no |
+| Git for Windows | 2.56.1(2) from Chocolatey `git.install` | 4.1.0, measured | yes for the installer |
+
+The release notes of Git for Windows name OpenSSL 3.5.9 last. The installed
+2.56.1(2) had OpenSSL 4.1.0 in `ucrt64\bin` and `usr\bin`.
+
+**What was tested on Windows.** One VM with Windows Server 2025 Datacenter
+(24H2, build 26100.33828, x64, the GCE image of 2026-11-17, 2 vCPUs). The
+image had PowerShell 7.6.10. A startup script ran each step as `SYSTEM`,
+which has administrator rights. Nobody logged in. The user with no
+administrator rights ran the scripts in a scheduled task.
+
+| Step | Package source | OpenSSL after the script | ML-KEM groups | Exit code |
+| --- | --- | --- | --- | --- |
+| Fresh image, `-DryRun` then `-Yes` | none found | none | no | 0, then 1 (no package manager) |
+| `selftest.ps1` on the fresh image | none | none | no | 2 |
+| Chocolatey 2.7.5, `-DryRun` then `-Yes` | Chocolatey `openssl` | 4.1.1 | yes | 0, then 0 |
+| `selftest.ps1` | Chocolatey `openssl` | 4.1.1 | yes | 0 (20 checks, 0 failed) |
+| winget 1.29.380, `-PackageManager winget -Yes` | winget `ShiningLight.OpenSSL.Light` | 4.1.1 | yes | 0 |
+| `selftest.ps1 -Offline` | winget | 4.1.1 | yes | 0 (15 checks, 0 failed) |
+| `check-tools.ps1 -Strict`, `selftest.ps1` | Git for Windows 2.56.1(2) | 4.1.0 | yes | 0, 0 (20 checks, 0 failed) |
+| A local user with no administrator rights: `-WithCloudCli -DryRun`, then `-Yes` | Chocolatey `awscli` in the plan | 4.1.0 (Git), no change | yes | 0, then 1 (no command ran) |
+| The same user: `selftest.ps1 -Offline` | Git for Windows | 4.1.0 | yes | 0 (15 checks, 0 failed) |
+
+Also tested on that VM: the PowerShell 7 forms of tests A, B, C and D of
+`references/windows.md` with OpenSSL 4.1.1 and 4.1.0, the time limit against
+an address that does not answer (no output after 5 seconds, no `openssl`
+process left), and the commands of `openssl-tests.md` as written in Git Bash
+(`timeout` exit code 124 after 5 seconds). `SYSTEM` has no `winget` on the
+`PATH`. The test called `winget.exe` from the directory of App Installer.
+
+Not tested: Windows 11 and Windows 10 desktops, ARM64, the Server Core image,
+Scoop, winget in a session of a person (with a UAC prompt), an install with
+`-WithCloudCli`, a Linux distribution in WSL, an agent session on Windows, and
+Windows PowerShell 5.1, which the scripts do not support.
+
 **Allowlist.** If your agent has a permission allowlist, permit shell commands
 that start with these program names. For Claude Code:
 
@@ -306,8 +374,8 @@ The directory `evals/` has a small kit to test the skill.
 scripts/
   check.sh                      checks of this repository
   check-report.sh               checks a report against report.md (python3)
-  selftest.sh                   self-test of the OpenSSL tests
-  setup/                        optional: check-tools.sh, install-tools.sh, lib.sh
+  selftest.sh, selftest.ps1     self-test of the OpenSSL tests
+  setup/                        optional: check-tools, install-tools and lib, in .sh and .ps1
   lab/                          proxies.sh and kubernetes.sh: rebuild the labs (docker, kind, helm)
 evals/
   scenarios.md                  prompt scenarios for a run from start to end
@@ -330,6 +398,7 @@ skills/pq-tls-audit/
     egress.md                   outgoing TLS of workloads
     evidence.md                 dated provider statements and measurements
     report.md                   the report format
+    windows.md                  the shell to use on Windows, PowerShell 7 forms of the tests
 ```
 
 To add a provider, add one file in `references/` with the parts that

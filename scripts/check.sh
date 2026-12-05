@@ -4,7 +4,7 @@
 # and that the version is the same in SKILL.md (front matter and body), plugin.json, report.md and
 # CHANGELOG.md.
 # It also checks the syntax of the scripts in scripts/ with sh -n (bash -n for scripts/lab/), and runs shellcheck
-# when it is installed.
+# when it is installed. When pwsh is installed, it parses the .ps1 scripts and runs PSScriptAnalyzer if that module is there.
 # It runs scripts/check-report.sh on the fixtures in evals/fixtures/: each valid-*.md must pass and each
 # invalid-*.md must fail. It also checks that a changed valid fixture fails, and that the fixtures and
 # evals/scenarios.md have no IP address, no account ID and no unknown evidence ID.
@@ -52,6 +52,27 @@ if command -v shellcheck >/dev/null 2>&1; then
   if ! shellcheck -S warning -x -P SCRIPTDIR scripts/*.sh scripts/setup/*.sh scripts/lab/*.sh; then echo "SHELLCHECK: findings"; fail=1; fi
 else
   echo "note: shellcheck is not installed, so it did not run"
+fi
+
+# PowerShell scripts: a parse check, and PSScriptAnalyzer when the module is installed. The check installs nothing.
+if command -v pwsh >/dev/null 2>&1; then
+  # shellcheck disable=SC2016
+  if ! pwsh -NoProfile -NonInteractive -Command '
+    $fail = 0
+    foreach ($f in @(Get-ChildItem -Path scripts -Recurse -Filter *.ps1)) {
+      $e = $null
+      [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$e)
+      foreach ($x in @($e)) { "SYNTAX: $($f.FullName):$($x.Extent.StartLineNumber): $($x.Message)"; $fail = 1 }
+    }
+    if (Get-Module -ListAvailable PSScriptAnalyzer) {
+      $r = @(Invoke-ScriptAnalyzer -Path scripts -Recurse -Severity Warning,Error -ExcludeRule PSUseShouldProcessForStateChangingFunctions)
+      foreach ($x in $r) { "PSSCRIPTANALYZER: $($x.ScriptName):$($x.Line): $($x.RuleName): $($x.Message)"; $fail = 1 }
+    } else {
+      "note: PSScriptAnalyzer is not installed, so it did not run"
+    }
+    exit $fail'; then echo "POWERSHELL: findings"; fail=1; fi
+else
+  echo "note: pwsh is not installed, so the PowerShell scripts were not checked"
 fi
 
 if ! python3 -m py_compile scripts/check-report.py; then echo "SYNTAX: scripts/check-report.py"; fail=1; fi
