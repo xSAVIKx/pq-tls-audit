@@ -72,6 +72,17 @@ independent review of this branch.
 - `scripts/lab/kubernetes-gaps.sh`: rebuilds these measurements with kind and
   helm. One new valid fixture (Envoy Gateway with an ML-KEM-only list and a
   classical backend) and the scenario S16.
+- Third Kubernetes lab, measured 2026-12-05 in a real kind cluster, one run for
+  each case. It closes the items that the second lab did not measure. The
+  failure of Envoy Gateway `ecdhCurves` lists with a TLS 1.2 backend is caused
+  by the certificate curve: an ECDSA P-256 certificate needs `P-256` in the
+  list, and an RSA certificate works with `X25519`. A Hello Retry Request to a
+  backend that accepts P-256 only is silent in ingress-nginx, Traefik and Envoy
+  Gateway (final group `secp256r1`). The Envoy Gateway `Backend` resource with
+  `spec.tls` gives the same result as a `BackendTLSPolicy`. A backend that
+  accepts plain HTTP gives HTTP 200 with no TLS in Envoy Gateway. Evidence IDs
+  D93 to D97. `kubernetes-gaps.sh` has two new targets, `eg-more` and
+  `ingress-hrr`, and the option `--reuse`.
 - `references/gcp.md`: more Google Cloud load balancer types, measured
   2026-12-05. A table finds the type from `loadBalancingScheme`, `region` and
   the target of a forwarding rule. The regional external and the regional

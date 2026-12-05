@@ -7,13 +7,19 @@
 #                   unmeshed client to a meshed server.
 #   ingress       : ingress-nginx and Traefik with default settings against an origin that has no ML-KEM
 #                   (OpenSSL with "-groups x25519", and TLS 1.2 only).
+# Third lab (more targets, added after the first run of the three above):
+#   eg-more       : Envoy Gateway with TLS 1.2 origins that have an RSA certificate or an ECDSA P-256 certificate and
+#                   ecdhCurves lists with and without P-256; a TLS 1.3 origin that accepts P-256 only (Hello Retry
+#                   Request); the Backend resource with spec.tls; a route to a backend that accepts plain HTTP.
+#   ingress-hrr   : ingress-nginx and Traefik with default settings against a TLS 1.3 origin that accepts P-256 only.
 # Each case runs once. The origins are "openssl s_server -www -trace" in pods. The negotiated group comes from the trace
 # of the origin (ServerHello key_share, or the ServerKeyExchange curve in TLS 1.2), not from the client.
 # Usage: kubernetes-gaps.sh [--keep] [--out DIR] [--rmi] [--kind PATH] [TARGET ...]
-#   TARGET  one of: envoy-gateway linkerd ingress. With no TARGET, all targets run.
+#   TARGET  one of: envoy-gateway linkerd ingress eg-more ingress-hrr. With no TARGET, the first three run.
 #   --out   result directory (default: ./kubernetes-gaps-out). Use a path that the docker daemon can see.
 #   --kind  path of the kind binary (default: kind on PATH). Use a pinned release and check its sha256.
 #   --keep  do not delete the kind cluster at the end
+#   --reuse use the kind cluster that exists (a development aid; it skips the cluster setup)
 #   --rmi   also remove the kindest/node images that this run pulled. It removes no other image.
 # Needs the same tools as kubernetes.sh: docker, kind, kubectl, helm, curl, python3, and an OpenSSL 3.5 or later on
 # the host (PQ_OPENSSL). The chart versions are the ones of kubernetes.sh. The script uses its own kubeconfig.
@@ -26,22 +32,25 @@ KIND=kind
 CLUSTER=pqk8sgaps
 OUT=./kubernetes-gaps-out
 KEEP=0
+REUSE=0
 RMI=0
 TARGETS=""
 V_INGRESS_NGINX=4.15.1
 V_ENVOY_GATEWAY=1.10.0
 V_TRAEFIK=43.1.0
 V_LINKERD=2026.12.1
+WEB_IMAGE=nginx:alpine
 ORIGIN_IMAGE=haproxy:lts
 CAP_IMAGE=nicolaka/netshoot:latest
 SNI=pqlab
 while [ $# -gt 0 ]; do
   case "$1" in
     --keep) KEEP=1 ;;
+    --reuse) REUSE=1; KEEP=1 ;;
     --rmi) RMI=1 ;;
     --out) [ $# -ge 2 ] || { echo "--out needs a directory" >&2; exit 2; }; shift; OUT=$1 ;;
     --kind) [ $# -ge 2 ] || { echo "--kind needs a path" >&2; exit 2; }; shift; KIND=$1 ;;
-    -h | --help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h | --help) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) echo "unknown option: $1" >&2; exit 2 ;;
     *) TARGETS="$TARGETS $1" ;;
   esac
@@ -50,8 +59,8 @@ done
 [ -n "$TARGETS" ] || TARGETS="envoy-gateway linkerd ingress"
 for t in $TARGETS; do
   case "$t" in
-    envoy-gateway | linkerd | ingress) ;;
-    *) echo "unknown target: $t (one of: envoy-gateway linkerd ingress)" >&2; exit 2 ;;
+    envoy-gateway | linkerd | ingress | eg-more | ingress-hrr) ;;
+    *) echo "unknown target: $t (one of: envoy-gateway linkerd ingress eg-more ingress-hrr)" >&2; exit 2 ;;
   esac
 done
 mkdir -p "$OUT"
@@ -82,6 +91,7 @@ trace_summary() {
     /ClientHello, Length/ { n++; sec[n]="CH"; next }
     /ServerHello, Length/ { n++; sec[n]="SH"; next }
     /HelloRetryRequest/ { hrr=1 }
+    /gmt_unix_time=0xCF21AD74/ { hrr=1; hr[n]=1 }
     /ServerKeyExchange, Length/ { n++; sec[n]="SKE"; next }
     /extension_type=supported_groups/ { s="sg"; next }
     /extension_type=key_share/ { s="ks"; next }
@@ -90,7 +100,7 @@ trace_summary() {
     s=="sg" && /\([0-9]+\)$/ { sg[n]=sg[n] (sg[n]?",":"") $1; next }
     s=="ks" && /NamedGroup:/ { ks[n]=ks[n] (ks[n]?",":"") $2; next }
     sec[n]=="SKE" && /NamedGroup|named_curve|curve/ { ks[n]=ks[n] (ks[n]?",":"") $0; next }
-    END { for (i=1;i<=n;i++) { if (sec[i]=="CH") printf "ClientHello supported_groups=[%s] key_share=[%s]\n", sg[i], ks[i]; else if (sec[i]=="SH") printf "ServerHello key_share=[%s]\n", ks[i]; else printf "ServerKeyExchange curve=[%s]\n", ks[i] } if (hrr) print "HelloRetryRequest seen" }
+    END { for (i=1;i<=n;i++) { if (sec[i]=="CH") printf "ClientHello supported_groups=[%s] key_share=[%s]\n", sg[i], ks[i]; else if (sec[i]=="SH") printf "ServerHello%s key_share=[%s]\n", (hr[i] ? " (HelloRetryRequest)" : ""), ks[i]; else printf "ServerKeyExchange curve=[%s]\n", ks[i] } if (hrr) print "HelloRetryRequest seen" }
   ' "$1"
 }
 pf_start() { # NAMESPACE TARGET LOCAL:REMOTE ...: start a port-forward in the background. Sets PF_PID.
@@ -127,9 +137,9 @@ for p in json.load(sys.stdin)["items"]:
 }
 
 # ---- cluster and origins ----
-# origin NAME NAMESPACE "s_server args": a TLS origin with the OpenSSL of ORIGIN_IMAGE, and a Service with the same name.
+# origin NAME NAMESPACE "s_server args" [SECRET]: a TLS origin with the OpenSSL of ORIGIN_IMAGE, and a Service with the same name.
 origin() {
-  local name=$1 ns=$2 args=$3 a list=""
+  local name=$1 ns=$2 args=$3 secret=${4:-pqlab-tls} a list=""
   for a in $args; do list="$list, \"$a\""; done
   kubectl apply -f - >/dev/null <<EOF
 apiVersion: apps/v1
@@ -148,7 +158,7 @@ spec:
         securityContext: {runAsUser: 0}
         ports: [{containerPort: 4433}]
         volumeMounts: [{name: c, mountPath: /c}]
-      volumes: [{name: c, secret: {secretName: pqlab-tls}}]
+      volumes: [{name: c, secret: {secretName: $secret}}]
 ---
 apiVersion: v1
 kind: Service
@@ -213,7 +223,7 @@ cap_stop() {
 # ====================================================================
 # Envoy Gateway
 # ====================================================================
-eg_base() { # SERVICE: Gateway and HTTPRoute to SERVICE (port 4433)
+eg_base() { # SERVICE [PORT]: Gateway and HTTPRoute to SERVICE (port 4433 by default)
   kubectl apply -f - >/dev/null <<EOF
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
@@ -237,7 +247,7 @@ spec:
   parentRefs: [{name: gw}]
   hostnames: [pqlab]
   rules:
-  - backendRefs: [{name: $1, port: 4433}]
+  - backendRefs: [{name: $1, port: ${2:-4433}}]
 EOF
 }
 eg_btp() { # SERVICE
@@ -519,13 +529,217 @@ EOF
   helm uninstall traefik -n traefik >/dev/null
 }
 
+# ====================================================================
+# Third lab: more origins, Envoy Gateway extras, HRR in the ingress controllers
+# ====================================================================
+# extra_origins_up: origins of the third lab. A TLS 1.3 origin with P-256 only, TLS 1.2 origins with an RSA certificate
+# and with an ECDSA P-256 certificate that accepts P-256, and a plain HTTP web server.
+extra_origins_up() {
+  "$SSL" req -x509 -newkey rsa:2048 -nodes -keyout "$W/rsa-key.pem" -out "$W/rsa-cert.pem" \
+    -days 2 -subj /CN=pqlab -addext subjectAltName=DNS:pqlab,DNS:pq.test,DNS:origin.lab.svc >/dev/null 2>&1
+  kubectl -n lab create secret tls pqlab-rsa-tls --cert="$W/rsa-cert.pem" --key="$W/rsa-key.pem" >/dev/null 2>&1
+  # origin-p256   : TLS 1.3 and 1.2 allowed, group P-256 only (ECDSA certificate)
+  # origin-t12p   : TLS 1.2 only, groups x25519 and P-256, ECDSA P-256 certificate
+  # origin-t12r   : TLS 1.2 only, group x25519, RSA 2048 certificate
+  # origin-t12rp  : TLS 1.2 only, groups x25519 and P-256, RSA 2048 certificate
+  origin origin-p256 lab "-groups P-256"
+  origin origin-t12p lab "-tls1_2 -groups x25519:P-256"
+  origin origin-t12r lab "-tls1_2 -groups x25519" pqlab-rsa-tls
+  origin origin-t12rp lab "-tls1_2 -groups x25519:P-256" pqlab-rsa-tls
+  kubectl apply -f - >/dev/null <<EOF2
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: web, namespace: lab}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: web}}
+  template:
+    metadata: {labels: {app: web}}
+    spec:
+      containers: [{name: web, image: "$WEB_IMAGE", ports: [{containerPort: 80}]}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: web, namespace: lab}
+spec:
+  selector: {app: web}
+  ports: [{name: http, port: 80, targetPort: 80}]
+EOF2
+  local o
+  for o in origin-p256 origin-t12p origin-t12r origin-t12rp web; do kubectl -n lab rollout status "deploy/$o" --timeout=300s >/dev/null || log "$o did not start"; done
+  images_of lab
+}
+# eg_curves LIST: set the EnvoyProxy backendTLS.ecdhCurves list (names separated by a colon). "none" removes the list.
+eg_curves() {
+  local y="" c
+  if [ "$1" = none ]; then
+    kubectl -n envoy-gateway-system delete envoyproxy ep --ignore-not-found >/dev/null 2>&1
+    kubectl apply -f - >/dev/null <<EOF2
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata: {name: eg}
+spec: {controllerName: gateway.envoyproxy.io/gatewayclass-controller}
+EOF2
+    return
+  fi
+  for c in ${1//:/ }; do y="$y
+    - $c"; done
+  kubectl apply -f - >/dev/null <<EOF2
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata: {name: ep, namespace: envoy-gateway-system}
+spec:
+  backendTLS:
+    ecdhCurves:$y
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata: {name: eg}
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+  parametersRef: {group: gateway.envoyproxy.io, kind: EnvoyProxy, name: ep, namespace: envoy-gateway-system}
+EOF2
+}
+eg_backend() { # NAME SERVICE: a Backend resource with spec.tls, and a route to it
+  kubectl -n lab delete backendtlspolicy --all --ignore-not-found >/dev/null 2>&1
+  kubectl apply -f - >/dev/null <<EOF2
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: Backend
+metadata: {name: $1, namespace: lab}
+spec:
+  endpoints:
+  - fqdn: {hostname: $2.lab.svc.cluster.local, port: 4433}
+  tls:
+    caCertificateRefs: [{group: "", kind: ConfigMap, name: pqlab-ca}]
+    sni: pqlab
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: lab, namespace: lab}
+spec:
+  parentRefs: [{name: gw}]
+  hostnames: [pqlab]
+  rules:
+  - backendRefs: [{group: gateway.envoyproxy.io, kind: Backend, name: $1}]
+EOF2
+}
+do_eg_more() {
+  log "== eg-more: envoy-gateway chart $V_ENVOY_GATEWAY with the Backend API on"
+  helm_install eg oci://docker.io/envoyproxy/gateway-helm envoy-gateway-system --version "$V_ENVOY_GATEWAY" \
+    --set config.envoyGateway.extensionApis.enableBackend=true
+  kubectl -n lab create configmap pqlab-ca --from-file=ca.crt="$W/cert.pem" >/dev/null 2>&1
+  kubectl create configmap pqlab-ca-rsa -n lab --from-file=ca.crt="$W/rsa-cert.pem" >/dev/null 2>&1
+  eg_curves none
+  eg_base origin
+  for _ in $(seq 1 40); do kubectl -n envoy-gateway-system get pod -l app.kubernetes.io/component=proxy -o name 2>/dev/null | grep -q . && break; sleep 3; done
+  kubectl -n envoy-gateway-system wait --for=condition=Ready pod -l app.kubernetes.io/component=proxy --timeout=200s >/dev/null
+  images_of envoy-gateway-system
+  kubectl explain backend.spec.tls --api-version=gateway.envoyproxy.io/v1alpha1 2>&1 | head -40 > "$OUT/backend-tls-explain.txt"
+  local svc l
+  # Item 4: no BackendTLSPolicy, backend that accepts plain HTTP on port 80.
+  log "== eg-more: no BackendTLSPolicy, backend accepts plain HTTP only (port 80)"
+  eg_base web 80
+  eg_case eg-nopolicy-plainweb web
+  # Item 1: TLS 1.2 origins and ecdhCurves lists. The certificate of the origin: E = ECDSA P-256, R = RSA 2048.
+  for svc in origin-t12p origin-t12r origin-t12rp; do
+    eg_base "$svc"; eg_btp "$svc"
+    case "$svc" in origin-t12r*) kubectl -n lab patch backendtlspolicy "btp-$svc" --type=json -p '[{"op":"replace","path":"/spec/validation/caCertificateRefs/0/name","value":"pqlab-ca-rsa"}]' >/dev/null ;; esac
+    eg_curves none
+    eg_case "eg-curve-none-$svc" "$svc"
+  done
+  for l in X25519MLKEM768 X25519MLKEM768:X25519 X25519MLKEM768:P-256 X25519MLKEM768:X25519:P-256; do
+    log "== eg-more: EnvoyProxy backendTLS.ecdhCurves = $l"
+    eg_curves "$l"
+    for svc in origin-t12p origin-t12r origin-t12rp; do
+      eg_base "$svc"; eg_btp "$svc"
+      case "$svc" in origin-t12r*) kubectl -n lab patch backendtlspolicy "btp-$svc" --type=json -p '[{"op":"replace","path":"/spec/validation/caCertificateRefs/0/name","value":"pqlab-ca-rsa"}]' >/dev/null ;; esac
+      eg_case "eg-curve-${l//:/_}-$svc" "$svc"
+    done
+  done
+  eg_curves none
+  # Item 2: HRR in Envoy Gateway, BackendTLSPolicy default, origin that accepts P-256 only.
+  log "== eg-more: BackendTLSPolicy default, TLS 1.3 origin with P-256 only"
+  eg_base origin-p256; eg_btp origin-p256
+  eg_case eg-default-origin-p256 origin-p256
+  # Item 3: Backend resource with spec.tls, default settings.
+  log "== eg-more: Backend resource with spec.tls, default settings"
+  for svc in origin origin-cl origin-p256; do
+    eg_backend "be-$svc" "$svc"
+    eg_case "eg-backend-$svc" "$svc"
+  done
+  kubectl -n lab delete gateway gw httproute lab backendtlspolicy backend --all --ignore-not-found --timeout=120s >/dev/null 2>&1
+  kubectl delete gatewayclass eg --timeout=60s >/dev/null 2>&1
+  kubectl -n envoy-gateway-system delete envoyproxy ep --ignore-not-found >/dev/null 2>&1
+  helm uninstall eg -n envoy-gateway-system >/dev/null
+}
+ingress_p256_yaml() { # CLASS NAME EXTRA_ANNOTATIONS: Ingress with the host pqlab to origin-p256
+  cat <<EOF2
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: $2
+  namespace: lab
+  annotations:
+$3
+spec:
+  ingressClassName: $1
+  tls: [{hosts: [pqlab], secretName: pqlab-tls}]
+  rules:
+  - host: pqlab
+    http:
+      paths: [{path: /, pathType: Prefix, backend: {service: {name: origin-p256, port: {number: 4433}}}}]
+EOF2
+}
+do_ingress_hrr() {
+  helm repo add ingress-nginx https://kubernetes.github.io/ingress-nginx >/dev/null 2>&1
+  helm repo add traefik https://traefik.github.io/charts >/dev/null 2>&1; helm repo update >/dev/null 2>&1
+  log "== ingress-hrr: ingress-nginx chart $V_INGRESS_NGINX, default settings, origin with P-256 only"
+  helm_install ingress-nginx ingress-nginx/ingress-nginx ingress-nginx --version "$V_INGRESS_NGINX" \
+    --set controller.service.type=ClusterIP --set controller.admissionWebhooks.enabled=false
+  ingress_p256_yaml nginx lab '    nginx.ingress.kubernetes.io/backend-protocol: "HTTPS"' | kubectl apply -f - >/dev/null
+  pf_start ingress-nginx deploy/ingress-nginx-controller 19443:443
+  sleep 8
+  probe ingress-nginx-origin-p256 19443 pqlab origin-p256
+  pf_stop "$PF_PID"
+  kubectl delete ingress lab -n lab >/dev/null
+  helm uninstall ingress-nginx -n ingress-nginx >/dev/null
+  log "== ingress-hrr: traefik chart $V_TRAEFIK, default settings, origin with P-256 only"
+  helm_install traefik traefik/traefik traefik --version "$V_TRAEFIK"
+  kubectl apply -f - >/dev/null <<EOF2
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransport
+metadata: {name: insecure, namespace: lab}
+spec: {insecureSkipVerify: true}
+EOF2
+  kubectl -n lab annotate svc origin-p256 traefik.ingress.kubernetes.io/service.serverstransport=lab-insecure@kubernetescrd --overwrite >/dev/null
+  ingress_p256_yaml traefik lab-tr '    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"' | kubectl apply -f - >/dev/null
+  pf_start traefik "$(kubectl -n traefik get pod -o name | head -n 1)" 19443:8443
+  sleep 8
+  probe traefik-origin-p256 19443 pqlab origin-p256
+  pf_stop "$PF_PID"
+  kubectl delete ingress lab-tr -n lab >/dev/null
+  helm uninstall traefik -n traefik >/dev/null
+}
+
 # ---- run ----
-cluster_up
+if [ "$REUSE" -eq 1 ] && "$KIND" get clusters 2>/dev/null | grep -qx "$CLUSTER"; then
+  "$KIND" export kubeconfig --name "$CLUSTER" >/dev/null 2>&1
+else
+  cluster_up
+fi
+for t in $TARGETS; do
+  case "$t" in
+    eg-more | ingress-hrr) extra_origins_up; break ;;
+  esac
+done
 for t in $TARGETS; do
   case "$t" in
     envoy-gateway) do_envoy_gateway ;;
     linkerd) do_linkerd ;;
     ingress) do_ingress ;;
+    eg-more) do_eg_more ;;
+    ingress-hrr) do_ingress_hrr ;;
   esac
 done
 log "done"

@@ -127,9 +127,9 @@ backend.
    `config_dump` showed `ecdh_curves ['X25519MLKEM768', 'X25519']`.
 5. With `[X25519]` in both objects, test A did not complete and the backend
    hop negotiated `x25519`. A group list without ML-KEM turns PQ off.
-6. The lab did not test the `Backend` resource (`spec.tls`). For a backend
-   without a `BackendTLSPolicy`, and for a backend that has no ML-KEM, see
-   the part "Gaps (second lab)".
+6. For the `Backend` resource (`spec.tls`), for a backend without a
+   `BackendTLSPolicy`, and for a backend that has no ML-KEM, see the part
+   "Gaps (second lab)".
 
 ## Istio (D32, D33)
 
@@ -230,11 +230,12 @@ exchange "hybrid ML-KEM-768 + X25519" (D40).
 
 ## Gaps (second lab)
 
-Method: D86. Each case ran once, in a real kind cluster. The server side of the
-backend hop gave the negotiated group (`openssl s_server -trace`). The cases
-use these origins: a PQ origin (`X25519MLKEM768` and `X25519`), a classical
-origin (`-groups x25519`, TLS 1.3 allowed), and a TLS 1.2 origin. All three use
-an ECDSA P-256 certificate.
+Method: D86 and D93. Each case ran once, in a real kind cluster. The server side
+of the backend hop gave the negotiated group (`openssl s_server -trace`). The
+first cases use these origins: a PQ origin (`X25519MLKEM768` and `X25519`), a
+classical origin (`-groups x25519`, TLS 1.3 allowed), and a TLS 1.2 origin. All
+three use an ECDSA P-256 certificate. Later cases add origins that are named
+where they are used.
 
 ### Envoy Gateway: backend without a BackendTLSPolicy (D87)
 
@@ -243,11 +244,15 @@ an ECDSA P-256 certificate.
 2. The client got HTTP 503. The origin logged `http request`. No TLS handshake
    took place. Envoy did not try TLS.
 3. Status for this hop: `NO-TLS`, because the gateway starts no TLS. The
-   request failed only because the origin accepts TLS only. The lab did not
-   test a backend that accepts plain HTTP on the same port. Expect that the
-   traffic passes without TLS in that case. Ask the user for the protocol of
-   the backend port.
-4. The `appProtocol` field of the Service did not start TLS in Envoy Gateway
+   request failed only because the origin accepts TLS only.
+4. A second case used a backend that accepts plain HTTP on port 80 (D97). The
+   gateway had an HTTPS listener and no `BackendTLSPolicy`. The upstream
+   cluster had no transport socket. The client got HTTP 200, and the web
+   server logged the request on the plain port. The hop is cleartext, and the
+   client sees no sign of it. The status is `NO-TLS`. The lab made no wire
+   capture of this hop.
+5. Ask the user for the protocol of the backend port.
+6. The `appProtocol` field of the Service did not start TLS in Envoy Gateway
    1.10.0.
 
 ### Envoy Gateway: BackendTLSPolicy and the `ecdhCurves` list (D88, D89)
@@ -263,13 +268,72 @@ an ECDSA P-256 certificate.
    `CLASSICAL`. The client gets no sign of it.
 2. With the ML-KEM-only list, the hop to a classical origin fails (HTTP 503).
    The list is not a PQ hop for that origin. Do not write `PQ` from the list.
-3. A TLS 1.2 origin failed with both lists. Both lists have no `secp256r1`,
-   and the origin certificate is ECDSA P-256. This is the probable cause. The
-   lab did not test an RSA certificate with these lists. Test a TLS 1.2 origin
-   before you change the list.
+3. A TLS 1.2 origin with an ECDSA P-256 certificate failed with both lists
+   (`no shared cipher`). The cause is the certificate curve. See the next part
+   (D94).
 4. Put `X25519MLKEM768` first and `X25519` second for the backend list. This
-   keeps a classical TLS 1.3 backend working. Add `secp256r1` only after a
-   test with the real backend.
+   keeps a classical TLS 1.3 backend working. Add `P-256` as a third entry
+   when a TLS 1.2 backend can have an ECDSA P-256 certificate. Test the real
+   backend.
+
+### Envoy Gateway: TLS 1.2 origins, certificate type and `P-256` (D94)
+
+The lab repeated the TLS 1.2 case with three origins: ECDSA P-256 certificate
+with groups `x25519` and `P-256`, RSA certificate with `x25519`, and RSA
+certificate with `x25519` and `P-256`. Envoy accepted the name `P-256` in the
+list. The cells give the HTTP status and the curve of the hop.
+
+| Backend list | ECDSA origin | RSA origin (`x25519`) | RSA origin (`x25519`, `P-256`) |
+| --- | --- | --- | --- |
+| default | 200, `x25519` | 200, `x25519` | 200, `x25519` |
+| `[X25519MLKEM768]` | 503 | 503 | 503 |
+| `[X25519MLKEM768, X25519]` | 503 | 200, `x25519` | 200, `x25519` |
+| `[X25519MLKEM768, P-256]` | 200, `secp256r1` | 503 (no shared group) | 200, `secp256r1` |
+| `[X25519MLKEM768, X25519, P-256]` | 200, `x25519` | 200, `x25519` | 200, `x25519` |
+
+1. Every 503 had the origin log `no shared cipher`.
+2. The certificate-curve explanation is confirmed. The ECDSA origin shares
+   `x25519` with the list `[X25519MLKEM768, X25519]`, and the hop still failed.
+   The same list worked with an RSA certificate. The ECDSA hop worked when the
+   list had `P-256`. The lab measured the effect. It did not read the OpenSSL
+   source.
+3. The ML-KEM-only list failed with an RSA certificate too. The Envoy
+   ClientHello offered no group that a TLS 1.2 origin can use, and it offered
+   no `DHE` suite. This differs from nginx and HAProxy in D85, which used
+   `DHE-RSA` with an RSA origin.
+4. A TLS 1.3 hop with an ECDSA certificate worked with a list that has no
+   `P-256` (D89). The finding is for TLS 1.2 only.
+5. The list `[X25519MLKEM768, P-256]` can fail for a classical origin that has
+   `x25519` only (the RSA origin in the table). Use the three-entry list when
+   you do not know the groups of the origin.
+
+### Hello Retry Request in the controllers (D95)
+
+The origin accepted P-256 only (`-groups P-256`) and TLS 1.3. ingress-nginx,
+Traefik and Envoy Gateway (with a `BackendTLSPolicy`), all with default
+settings, gave the same result:
+
+1. The first ClientHello had the key shares `X25519MLKEM768` and `x25519`.
+   The origin answered with a Hello Retry Request that selected `secp256r1`.
+2. The second ClientHello had the key share `secp256r1`. The final group was
+   `secp256r1`, with TLS 1.3 and HTTP 200. No controller gave an error.
+3. Status for these hops: `CLASSICAL`. A Hello Retry Request costs one more
+   round trip, and the client sees no sign of it. A backend that accepts P-256
+   only is not an error case.
+
+### Envoy Gateway: the `Backend` resource (D96)
+
+Envoy Gateway 1.10.0 supports `Backend` with `spec.tls`. Its API needs the
+helm value `config.envoyGateway.extensionApis.enableBackend=true`. The lab used
+`caCertificateRefs` and `sni`, with no `BackendTLSPolicy`.
+
+1. The upstream cluster had TLS. The ClientHello was the same as in the
+   `BackendTLSPolicy` default: key shares `X25519MLKEM768` and `x25519`.
+2. PQ origin: `X25519MLKEM768`. Classical origin: `x25519`, HTTP 200. Origin
+   with P-256 only: Hello Retry Request, then `secp256r1`, HTTP 200.
+3. A hop through a `Backend` is `PQ` or `CLASSICAL` by the origin, as for a
+   `BackendTLSPolicy`. The lab did not test a `Backend` with an `ecdhCurves`
+   list, or with a `BackendTLSPolicy` on the same backend.
 
 ### Linkerd: hops to and from an unmeshed pod (D90, D91)
 
@@ -389,13 +453,17 @@ apply.
    with `x25519` in ingress-nginx, Traefik and Envoy Gateway (D88, D92). Read
    the status of the hop from the origin, not from the HTTP status.
 10. An ML-KEM-only list in Envoy Gateway breaks the hop to a classical backend
-    (D89). A report that says "list set, so the hop is PQ" is wrong.
+    (D89). A report that says "list set, so the hop is PQ" is wrong. A list
+    without `P-256` also breaks a TLS 1.2 backend with an ECDSA P-256
+    certificate (D94).
 11. A Kubernetes Service with `appProtocol: https` does not make Envoy Gateway
-    use TLS. Without a `BackendTLSPolicy`, the hop is plain HTTP (D87).
+    use TLS. Without a `BackendTLSPolicy`, the hop is plain HTTP (D87). A
+    backend that accepts plain HTTP gives HTTP 200 and no sign of the missing
+    TLS (D97).
 12. Linkerd gives no TLS to an unmeshed hop (D90, D91).
 
 ## Evidence
 
-This file uses D30 to D42, D76, D77 and D86 to D92 of `evidence.md`. It also names D27
+This file uses D30 to D42, D76, D77 and D86 to D97 of `evidence.md`. It also names D27
 and D28, the results for Traefik and Envoy outside a cluster. `proxies.md`
 has those results.
