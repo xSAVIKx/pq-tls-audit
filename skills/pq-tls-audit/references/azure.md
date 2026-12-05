@@ -4,7 +4,7 @@ UNVERIFIED: built from provider documentation only. No part of this file was mea
 
 The author has no Azure account. Each statement here comes from a Microsoft
 Learn page that the author read on 2026-12-05. `evidence.md` gives the page
-for each ID (D53 to D62). Do not give a status from this file more weight than
+for each ID (D53 to D62, and D75). Do not give a status from this file more weight than
 a test. A `measured` result has priority over a `docs` result.
 
 Load when: the user names an Azure service in scope, or `az account show`
@@ -35,9 +35,16 @@ updates, deletes, lists keys or lists secrets.
    public Azure. D58 is for public Azure only.
 2. `az account show --query id --output tsv`. Add `--subscription ID` to each
    later command if the user names a subscription.
-3. The `az afd` commands are in the `cdn` extension. If the extension is not
-   installed, ask the user (rule 6 of `SKILL.md`). Without it, write the Front
-   Door commands in "Not checked".
+3. `az extension list --query "[].{name:name,version:version}"`. The `az afd`
+   commands are in the `cdn` extension, and the `az network front-door`
+   commands are in the `front-door` extension (D55, D75).
+
+   CAUTION: the Azure CLI installs a missing extension automatically the
+   first time that you run one of its commands (D55). That is an install of
+   software (rule 6 of `SKILL.md`). Do not run an `az afd` command if `cdn` is
+   not in the list. Do not run an `az network front-door` command if
+   `front-door` is not in the list. Ask the user. Without the extension,
+   write the Front Door commands in "Not checked".
 
 ### Front Door (Standard and Premium)
 
@@ -52,8 +59,18 @@ In the `tlsSettings` of command 3, read `minimumTlsVersion`,
 Azure Resource Manager reference for API version `2026-10-01` (D55). The
 installed CLI can show an older set of fields. If `serverTlsGroupPolicy` is
 absent, write "key exchange policy not read" and use rule 3 of the Front Door
-rules. The key exchange policy has no `az` command in the pages that were
-read. Do not use `az rest` with a write method.
+rules. The `cdn` extension for Azure CLI 2.85.0 or later has the options
+`--server-tls-group-policy` (`Custom`, `Enhanced`, `Standard`) and
+`--server-tls-groups` on `az afd custom-domain create` and `update` (D55).
+These two commands write. Do not run them. Name them in "What to change"
+only. Do not use `az rest` with a write method.
+
+### Front Door (classic)
+
+1. `az network front-door list --query "[].{name:name,rg:resourceGroup,frontendEndpoints:frontendEndpoints[].hostName}"`
+
+This command needs the `front-door` extension (D75). Read the caution above.
+`az afd profile list` does not show a Front Door (classic) profile.
 
 ### Application Gateway (v2)
 
@@ -62,10 +79,15 @@ read. Do not use `az rest` with a write method.
 3. `az network application-gateway ssl-profile list --gateway-name GATEWAY --resource-group RG --query "[].{name:name,sslPolicy:sslPolicy}"`
 4. `az network application-gateway http-listener list --gateway-name GATEWAY --resource-group RG --query "[].{name:name,protocol:protocol,hostNames:hostNames,sslProfile:sslProfile.id}"`
 5. `az network application-gateway http-settings list --gateway-name GATEWAY --resource-group RG --query "[].{name:name,protocol:protocol,port:port}"`
+6. `az network application-gateway rule list --gateway-name GATEWAY --resource-group RG --query "[].{name:name,listener:httpListener.id,httpSettings:backendHttpSettings.id,urlPathMap:urlPathMap.id}"`
 
 Read `policyType`, `policyName`, `minProtocolVersion` and `cipherSuites` of
 command 2. Command 3 shows a listener-specific policy. A listener with an SSL
-profile uses that policy, not the gateway policy (D56).
+profile uses that policy, not the gateway policy (D56). Command 6 gives the
+HTTP setting of each listener (D75). A rule with a `urlPathMap` can use more
+than one HTTP setting. This file gives no command for the path map. For such
+a rule, write one row for each HTTP setting of the gateway and add the note
+"URL path map not read".
 
 ### API Management
 
@@ -80,6 +102,11 @@ write "TLS settings not read".
 
 1. `az webapp list --query "[].{name:name,rg:resourceGroup,kind:kind,hostNames:hostNames,httpsOnly:httpsOnly}"`
 2. `az webapp config show --name NAME --resource-group RG --query "{minTlsVersion:minTlsVersion,minTlsCipherSuite:minTlsCipherSuite}"`
+3. `az functionapp list --query "[].{name:name,rg:resourceGroup,kind:kind,hostNames:hostNames,httpsOnly:httpsOnly}"`
+
+Command 3 lists the function apps (D75). The page of `az webapp list` does
+not say if its list includes them. If an app is in the two lists, write one
+row for it.
 
 ### Container Apps
 
@@ -112,7 +139,8 @@ Rules 1 to 5 are for the `client-edge` hop. Rules 6 to 9 are for the
 4. If a `Custom` policy lists no hybrid group, the status is `CLASSICAL`,
    evidence type `docs`, evidence `D53`. Add the trap `AZ-AFD-KEX-POLICY`.
 5. A Front Door (classic) profile or a Microsoft CDN (classic) profile has no
-   key exchange policy (D53). The page for classic names the classical curves
+   key exchange policy (D53). The inventory of Front Door (classic) lists
+   these profiles. The page for classic names the classical curves
    `secp384r1`, `secp256r1` and `secp521` for TLS 1.3 clients, and it names no
    hybrid group (D54). The status is
    `UNKNOWN` from docs, evidence `D53, D54`. Test it.
@@ -128,6 +156,11 @@ Rules 1 to 5 are for the `client-edge` hop. Rules 6 to 9 are for the
    against the origin shows only what the origin accepts. Write that in the
    note. If the origin is a service of this account, also write its own rows
    with its own file.
+10. A custom domain of Front Door Premium can have a mutual TLS setting with
+    the scenario `CompleteMtlsPassthroughToOrigin` (D75). This file has no
+    rule for it, and the author did not read how it changes the two hops.
+    If `tlsSettings` of a domain shows this scenario, the status of the two
+    hops is `UNKNOWN` from docs, evidence `D75`. Test the hostname.
 
 ## Rules for Azure Application Gateway (v2)
 
@@ -218,14 +251,17 @@ end.
 1. Azure Load Balancer distributes Layer 4 TCP and UDP traffic with
    pass-through load balancing (D61). The page names no TLS handling by the
    load balancer.
-2. The `client-edge` hop of the load balancer has the status `N/A` from docs,
-   evidence `D61`. The `edge-backend` hop is also `N/A`.
-3. The TLS of the service behind the load balancer ends on the backend VM.
-   Test the public address with `openssl-tests.md`. Write the result as the
-   row of the VM, not as a row of the load balancer. Use `proxies.md` or
+2. The TLS of the service behind the load balancer ends on the backend VM.
+   Test the public address with `openssl-tests.md`. Write the result in the
+   `client-edge` row of the load balancer, as `aws-elb.md` and `gcp.md` do
+   for a pass-through listener. The result is the result of the backend. Add
+   the note "pass-through: the backend terminates TLS". If you cannot test,
+   the status is `UNKNOWN` from docs, evidence `D61`. Use `proxies.md` or
    `kubernetes.md` if the VM runs a proxy.
+3. The `edge-backend` hop is `N/A` from docs, evidence `D61`.
 4. This pass-through reading is from the documentation only. The author
    measured the same pattern on AWS (D52), not on Azure.
+5. Write no row for a rule with the protocol `Udp`. The tests use TCP.
 
 ## Egress
 
@@ -238,11 +274,18 @@ end.
 3. For a Windows workload, the Schannel provider supports `x25519_mlkem768`,
    `secp256r1_mlkem768` and `secp384r1_mlkem1024` for TLS 1.3. It does not
    enable them by default. An administrator enables them with a group policy
-   or a PowerShell cmdlet (D62). The status of a default Schannel client is
-   `UNKNOWN` from docs, evidence `D62`. Test it from the workload if the user
-   permits.
+   or a PowerShell cmdlet (D62). The page lists the groups that are enabled
+   by default: `curve25519`, `nistP256` and `nistP384` (D62). The status of
+   a Schannel client with the default groups is `CLASSICAL`, evidence type
+   `docs`, evidence `D62`. Use this status only if the user says that the
+   groups are the default. If you do not know the group configuration, or if
+   an administrator enabled an ML-KEM group, the status is `UNKNOWN` from
+   docs, evidence `D62`. The ML-KEM groups need a minimum Windows build (D62). An
+   application that does not use Schannel has its own TLS code (`egress.md`).
 4. Front Door, Application Gateway and API Management make their own calls to
    the backend. These are `edge-backend` hops, not egress. Use the rules above.
+5. Azure Kubernetes Service: this file has no rule for it. For an ingress
+   controller or a service mesh in a cluster, use `kubernetes.md`.
 
 ## Traps
 
@@ -258,5 +301,5 @@ end.
 
 ## Evidence
 
-This file uses D53 to D62 of `evidence.md`. It also uses D52 for a pattern
+This file uses D53 to D62 and D75 of `evidence.md`. It also uses D52 for a pattern
 that the author measured on AWS, and it says so in rule 4 of Load Balancer.

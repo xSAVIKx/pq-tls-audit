@@ -38,7 +38,8 @@ Build one entry point for each forwarding rule.
    the URL map to find the backend services and backend buckets.
 3. Follow a target SSL proxy or target TCP proxy to its `service`.
 4. A forwarding rule with `backendService` and no `target` is a pass-through
-   load balancer.
+   load balancer. A forwarding rule whose `target` contains `targetPools/` or
+   `targetInstances/` is also a pass-through load balancer (D79).
 5. An SSL policy can be in a different project. Describe it with its own
    `--project`.
 
@@ -59,10 +60,16 @@ forwarding rule with no `region` key is global.
 | `EXTERNAL_MANAGED` | absent | target SSL proxy | Global external proxy Network Load Balancer |
 | `EXTERNAL` | absent or present | target HTTPS proxy | Classic Application Load Balancer |
 | `EXTERNAL` | absent or present | target SSL proxy | Classic proxy Network Load Balancer |
+| any | absent or present | target TCP proxy | Proxy Network Load Balancer with no TLS termination. Use rule 5 of the `client-edge` rules. |
+| any | absent or present | target HTTP proxy | Application Load Balancer, HTTP frontend. Use rule 6 of the `client-edge` rules. |
+| any | absent or present | `backendService`, a target pool or a target instance | Pass-through Network Load Balancer. Use rule 5 of the `client-edge` rules. |
 
-The author measured the lines 1, 2, 3 and 5 (D43, D44). The other lines have
-`docs` evidence only (D47). If a forwarding rule matches no line, write its
-`loadBalancingScheme` and its target in "Not checked".
+The author measured the lines 1, 2, 3 and 5 (D43, D44). The lines 4, 6 and 7
+have `docs` evidence only (D47). The last three lines have no TLS policy of
+their own. If a forwarding rule matches no line, write its
+`loadBalancingScheme` and its target in "Not checked". Write no row for a
+forwarding rule with `IPProtocol` `UDP`, `ESP`, `AH`, `SCTP` or `ICMP`. The
+tests use TLS over TCP.
 
 A regional target proxy uses a regional SSL policy. `gcloud compute
 ssl-policies list` shows the global policies and the regional policies. Read
@@ -80,10 +87,16 @@ paths of a backend bucket and to the paths of a backend service (D43).
    the measurement (D45). The target proxy, the URL map and the backend
    services had the same prefix.
 2. With the permission of the user, run
-   `kubectl get gateway,gcpgatewaypolicy -A`. Add `-o yaml` to read
-   `gatewayClassName` of each Gateway and `spec.default.sslPolicy` of each
-   `GCPGatewayPolicy`. `SKILL.md` does not name `kubectl`, so ask first. Do
-   not run a `kubectl` command that writes.
+   `kubectl get gateways.gateway.networking.k8s.io -A -o json`, piped into
+   `jq '[.items[] | {namespace:.metadata.namespace,name:.metadata.name,class:.spec.gatewayClassName}]'`.
+   Then run `kubectl get gcpgatewaypolicies.networking.gke.io -A -o json`,
+   piped into
+   `jq '[.items[] | {namespace:.metadata.namespace,name:.metadata.name,sslPolicy:.spec.default.sslPolicy,targetRef:.spec.targetRef.name}]'`.
+   Use the full resource names. The short name `gateway` can select the
+   Istio resource of the same name, and one command for two resources fails
+   if one of the resource types does not exist. Rule 1 of `SKILL.md` permits
+   these two commands only with the permission of the user. Do not run a
+   `kubectl` command that writes.
 3. The GatewayClass `gke-l7-global-external-managed` creates a global
    external Application Load Balancer: a global forwarding rule with
    `EXTERNAL_MANAGED`, a target HTTPS proxy, a URL map and backend services
@@ -95,14 +108,25 @@ paths of a backend bucket and to the paths of a backend service (D43).
    status.
 5. The other GatewayClasses and GKE Ingress were not measured. Find the type
    of the load balancer in the table above. Add the note "this GKE
-   GatewayClass was not measured" to the two hops.
-6. If a backend service of a Gateway has `protocol: HTTP`, add the trap
-   `GCP-GKE-APPPROTOCOL`. The status is `NO-TLS` (rule 4 of the
-   `edge-backend` rules). In the measurement, the Gateway ignored the
-   Ingress annotation `cloud.google.com/app-protocols` and made the backend
-   service with `protocol: HTTP`. The Gateway returned HTTP 503 for a pod
-   that served TLS. With `appProtocol: HTTPS` on the port of the Service,
-   the backend service changed to `protocol: HTTPS` (D45).
+   GatewayClass was not measured" to the two hops. GKE Ingress does not use a
+   `GCPGatewayPolicy`. It attaches an SSL policy with the field
+   `spec.sslPolicy` of a `FrontendConfig` (D79). The target HTTPS proxy
+   shows the policy in the two cases.
+6. A Gateway also makes backend services that belong to no Service of the
+   user. In the measurement their names contained `serve404` and `serve500`
+   (D45). Write no row for them.
+7. A backend service of a Gateway with `protocol: HTTP` is `NO-TLS` (rule 4
+   of the `edge-backend` rules). This is the normal state for a pod that
+   serves plain HTTP. Do not add a trap for it, and do not tell the user to
+   set `appProtocol: HTTPS`. That change breaks a pod that serves plain
+   HTTP.
+8. Add the trap `GCP-GKE-APPPROTOCOL` only when one of these is true: the
+   user says that the pod serves TLS, or the Service has the Ingress
+   annotation `cloud.google.com/app-protocols`. In the measurement, the
+   Gateway ignored that annotation and made the backend service with
+   `protocol: HTTP`. The Gateway returned HTTP 503 for a pod that served
+   TLS. With `appProtocol: HTTPS` on the port of the Service, the backend
+   service changed to `protocol: HTTPS` (D45).
 
 If command 12 or command 13 returns a number that is not `0`, read
 `gcp-cloud-run.md`. Each Cloud Run service is also an entry point at its
@@ -232,8 +256,8 @@ same for a post-quantum handshake and a classical handshake of one client
 | `GCP-INTERNET-NEG` | A GCP backend is an internet NEG. With `protocol` `HTTP`, the change is to set `HTTPS` or `HTTP2`. With `HTTPS` or `HTTP2`, no setting gives ML-KEM to this hop. Record the risk. The architecture option: move the origin into the Google network. The hop is then no longer on the public internet, but it is not `PQ`. | P1 for `protocol` `HTTP`, P2 for `HTTPS` or `HTTP2` |
 | `GCP-DEFERRED` | An SSL policy has `postQuantumKeyExchange: DEFERRED`. | P1 for a public proxy, P2 for an internal proxy |
 | `GCP-BACKEND` | A GCP backend service uses `HTTPS`, `HTTP2` or `SSL`. No setting gives ML-KEM to this hop. The SSL policy does not change it. Record the risk. | P2 |
-| `GCP-GKE-APPPROTOCOL` | A backend service of a GKE Gateway has `protocol: HTTP`. The Gateway does not read the Ingress annotation `cloud.google.com/app-protocols`. The change is `appProtocol: HTTPS` on the port of the Service. The hop is then TLS, but it is `CLASSICAL`, not `PQ`. | P2 |
+| `GCP-GKE-APPPROTOCOL` | A backend service of a GKE Gateway has `protocol: HTTP`, and the pod serves TLS or the Service has the Ingress annotation `cloud.google.com/app-protocols`. The Gateway does not read that annotation. The change is `appProtocol: HTTPS` on the port of the Service. Make it only for a pod that serves TLS. The hop is then TLS, but it is `CLASSICAL`, not `PQ`. | P2 |
 
 ## Evidence
 
-This file uses D1, D7, D15, D17, D18, D20 and D43 to D49 of `evidence.md`.
+This file uses D1, D7, D15, D17, D18, D20, D43 to D49 and D79 of `evidence.md`.

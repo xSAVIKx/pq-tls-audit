@@ -127,9 +127,9 @@ has `$context.tlsVersion` and `$context.cipherSuite` only (D19).
 | --- | --- | --- |
 | `AWS-APIGW-NO-PQ-POLICY` | A REST API endpoint or a custom domain name has no `_PQ_` policy and its `client-edge` status is `CLASSICAL`. The change: select a `_PQ_` policy. For an edge-optimized endpoint, first change the endpoint type to Regional. | P1 for a public endpoint, P2 for a private one |
 | `AWS-APIGW-DEFAULT-ENDPOINT` | A custom domain name has a `_PQ_` policy, and the `execute-api` endpoint of the mapped API is enabled and classical. The change: set `disableExecuteApiEndpoint` to `true`, or select a `_PQ_` policy for the API. | P1 |
-| `AWS-APIGW-HTTP-API` | An HTTP API or a WebSocket API has a public endpoint. No setting makes it post-quantum. The change: put a CloudFront distribution in front of it, or use a REST API with a `_PQ_` policy. With CloudFront, the hop from CloudFront to the API stays classical (`aws-cloudfront.md`). | P1 |
+| `AWS-APIGW-HTTP-API` | An HTTP API or a WebSocket API has a public endpoint. You cannot select a security policy for it (D19). The change is an architecture change: put a CloudFront distribution in front of it, or use a REST API with a `_PQ_` policy. With CloudFront, the hop from CloudFront to the API stays classical (`aws-cloudfront.md`). | P1 |
 | `AWS-APIGW-EGRESS` | An API calls an HTTPS integration with classical TLS. No setting of API Gateway changes this hop, and a `_PQ_` policy on the API is not sufficient. Record the risk. The architecture options: put the backend behind an Application Load Balancer with a `-PQ-` policy and send the clients to that load balancer, not through API Gateway (`aws-elb.md`, D8), or use a private integration (VPC link) to keep the classical hop off the public internet. | P2 |
 
 ## Evidence
 
-This file uses D6, D10, D13, D19 and D22 of `evidence.md`.
+This file uses D6, D8, D10, D13, D19 and D22 of `evidence.md`.

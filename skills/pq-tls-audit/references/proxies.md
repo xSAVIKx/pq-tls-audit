@@ -21,8 +21,12 @@ local containers. `scripts/lab/proxies.sh` rebuilds it.
    `config`. Write the proxy version and the library version in the
    `Evidence` cell.
 4. For the upstream role, a handshake record of the origin decides. The origin
-   log shows the `key_share` of the ClientHello. If you have no record, write
-   `UNKNOWN`. Do not write `PQ` from this file alone (see `egress.md`, rule 6).
+   log shows the `key_share` of the ClientHello. The evidence type is then
+   `measured`, and the `Evidence` cell starts with `log:` (`report.md`). If
+   you have no record, write `UNKNOWN`. Do not write `PQ` from this file
+   alone (see `egress.md`, rule 6). One exception: an Envoy upstream of the
+   measured version with the default TLS version is `CLASSICAL`, evidence
+   type `docs`, evidence `D28` (trap 4 below).
 5. The results depend on the TLS library version. If the version is not the
    version in the table, write `UNKNOWN` or test.
 
@@ -47,7 +51,9 @@ certificate check.
 ## Results
 
 The columns "Server" and "Upstream" give the negotiated group. For the
-upstream role, "offered" is the `key_share` list of the ClientHello.
+upstream role of nginx, HAProxy, Caddy and Traefik, "offered" is the
+`key_share` list of the ClientHello. For Envoy, "offered" is the
+`supported_groups` list. The TLS 1.2 ClientHello of Envoy has no key share.
 
 | Proxy | Image, library | Server default | Server with setting | Upstream default | Upstream with setting |
 | --- | --- | --- | --- | --- | --- |
@@ -184,8 +190,9 @@ string of BoringSSL is not in the output of `--version`).
 
 ## Traps for the report
 
-These are not trap IDs of a provider file. Write them in the `Notes` or
-`Evidence` cell when they apply.
+These are not trap IDs of a provider file. The report has no `Notes` column.
+Write them as a note at the end of the `Evidence` cell (rule 8 of
+`report.md`) when they apply.
 
 1. An old image changes the result. A proxy that links to OpenSSL 3.0 or
    older does not offer ML-KEM. The lab did not measure an old image. See

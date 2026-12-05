@@ -3,7 +3,8 @@
 # SKILL.md, that each evidence ID has a line in evidence.md, that SKILL.md has fewer than 200 lines,
 # and that the version is the same in SKILL.md (front matter and body), plugin.json, report.md and
 # CHANGELOG.md.
-# It also checks the syntax of the scripts in scripts/ with sh -n, and runs shellcheck when it is installed.
+# It also checks the syntax of the scripts in scripts/ with sh -n (bash -n for scripts/lab/), and runs shellcheck
+# when it is installed.
 # It runs scripts/check-report.sh on the fixtures in evals/fixtures/: each valid-*.md must pass and each
 # invalid-*.md must fail. It also checks that a changed valid fixture fails, and that the fixtures and
 # evals/scenarios.md have no IP address, no account ID and no unknown evidence ID.
@@ -19,7 +20,8 @@ for f in "$skill"/references/*.md; do
   name="references/$(basename "$f")"
   if ! grep -q "$name" "$skill/SKILL.md"; then echo "NOT NAMED in SKILL.md: $name"; fail=1; fi
 done
-for id in $(grep -oh '\bD[0-9]\+\b' "$skill"/references/*.md "$skill/SKILL.md" | sort -u); do
+# grep -owE is POSIX. The GNU forms \b and \+ match nothing in the grep of macOS.
+for id in $(grep -ohwE 'D[0-9]+' "$skill"/references/*.md "$skill/SKILL.md" | sort -u); do
   if ! grep -q "^| $id |" "$skill/references/evidence.md"; then echo "NO EVIDENCE LINE: $id"; fail=1; fi
 done
 
@@ -43,8 +45,11 @@ fi
 for f in scripts/*.sh scripts/setup/*.sh; do
   if ! sh -n "$f"; then echo "SYNTAX: $f"; fail=1; fi
 done
+for f in scripts/lab/*.sh; do
+  if ! bash -n "$f"; then echo "SYNTAX: $f"; fail=1; fi
+done
 if command -v shellcheck >/dev/null 2>&1; then
-  if ! shellcheck -S warning -x -P SCRIPTDIR scripts/*.sh scripts/setup/*.sh; then echo "SHELLCHECK: findings"; fail=1; fi
+  if ! shellcheck -S warning -x -P SCRIPTDIR scripts/*.sh scripts/setup/*.sh scripts/lab/*.sh; then echo "SHELLCHECK: findings"; fail=1; fi
 else
   echo "note: shellcheck is not installed, so it did not run"
 fi
@@ -73,6 +78,8 @@ while IFS='|' read -r name expr; do
   if sh scripts/check-report.sh "$tmp" >/dev/null; then echo "MUTATION: no violation for: $name"; fail=1; fi
 done <<'EOM'
 status value|s/| CLASSICAL | docs/| PARTIAL | docs/
+mode not in the list|s/^- Mode: gcp$/- Mode: gcp+other/
+table separator|s/^| --- | --- | --- | --- | --- | --- | --- | --- |$/| a | b | c | d | e | f | g | h |/
 evidence kind|s/| CLASSICAL | docs/| CLASSICAL | observed/
 column name|s/| TLS policy |/| Policy |/
 section order|s/^## What to change$/## Not checked X/
@@ -85,7 +92,7 @@ rm -f "$tmp"
 if grep -nE '(^|[^0-9.])[0-9]{1,3}(\.[0-9]{1,3}){3}([^0-9.]|$)|(^|[^0-9])[0-9]{12}([^0-9]|$)' "$fixtures"/*.md evals/scenarios.md; then
   echo "PRIVACY: an IP address or an account ID is in an eval file"; fail=1
 fi
-for id in $(grep -oh '\bD[0-9]\+\b' "$fixtures"/valid-*.md evals/scenarios.md | sort -u); do
+for id in $(grep -ohwE 'D[0-9]+' "$fixtures"/valid-*.md evals/scenarios.md | sort -u); do
   if ! grep -q "^| $id |" "$skill/references/evidence.md"; then echo "NO EVIDENCE LINE: $id (in evals)"; fail=1; fi
 done
 

@@ -2,7 +2,10 @@
 
 ## Unreleased
 
-Optional tool setup and a self-test, and a new reference for reverse proxies.
+Optional tool setup and a self-test, an eval kit, and new references: reverse
+proxies, Kubernetes, more GCP load balancer types, and Azure and Cloudflare
+from documentation only. The last list item gives the fixes after an
+independent review of this branch.
 
 - Eval kit. `scripts/check-report.sh` checks a report against the format rules
   of `report.md`: the sections and their order, the table columns, the status
@@ -11,8 +14,8 @@ Optional tool setup and a self-test, and a new reference for reverse proxies.
   example: no `PQ` for egress without a measurement, no P1 line for a trap that
   has no P1 priority, one Cloud Run row for each image). It prints one line for
   each violation and exits with 1. `check-report.sh --list-rules` prints the
-  rules that it does not check. `evals/fixtures/` has 5 valid and 5 invalid
-  reports, and `evals/scenarios.md` has 11 prompt scenarios for a person or a
+  rules that it does not check. `evals/fixtures/` has 7 valid and 6 invalid
+  reports, and `evals/scenarios.md` has 14 prompt scenarios for a person or a
   later harness. `scripts/check.sh` runs the checker over the fixtures. It needs
   `python3`, and installs nothing.
 - `references/azure.md` and `references/cloudflare.md`: two provider references
@@ -33,8 +36,7 @@ Optional tool setup and a self-test, and a new reference for reverse proxies.
   of an origin, with the settings that change them. `SKILL.md` routes to it when
   the user runs one of these proxies. Evidence IDs D24 to D29 in `evidence.md`,
   measured 2026-12-05 with local containers.
-- `scripts/lab/proxies.sh`: rebuilds the proxy lab with docker. The caller runs
-  it through the host job pool.
+- `scripts/lab/proxies.sh`: rebuilds the proxy lab with docker.
 - `references/kubernetes.md`: measured post-quantum key exchange results for
   ingress-nginx, Envoy Gateway, Istio (ingress gateway, sidecar mTLS, ambient
   ztunnel), Traefik as an ingress and Linkerd, in a real kind cluster. It gives
@@ -56,7 +58,8 @@ Optional tool setup and a self-test, and a new reference for reverse proxies.
 - `references/gcp.md`: a new part "GKE Gateway". The GatewayClass
   `gke-l7-global-external-managed` is a global external Application Load
   Balancer. A `GCPGatewayPolicy` attaches the SSL policy. The read-only
-  command `kubectl get gateway,gcpgatewaypolicy -A` needs the permission of
+  commands `kubectl get gateways.gateway.networking.k8s.io` and
+  `kubectl get gcpgatewaypolicies.networking.gke.io` need the permission of
   the user. New trap `GCP-GKE-APPPROTOCOL`.
 - `references/aws-elb.md`: the Network Load Balancer is now measured. A `TLS`
   listener has the same policy rules as an `HTTPS` listener. The hop to a
@@ -90,6 +93,65 @@ Optional tool setup and a self-test, and a new reference for reverse proxies.
 - `scripts/selftest.sh`: checks the parsing rules of `openssl-tests.md`, a local
   `openssl s_server` with and without ML-KEM, and public endpoints.
 - `scripts/check.sh`: runs `sh -n` and `shellcheck` on the scripts.
+
+- Fixes after an independent review of this branch (2026-12-05). The author
+  checked each finding against the provider pages or with a test.
+  - Evidence rows corrected in place: D3 (the Network Load Balancer page lists
+    no `CNSA2` policy), D48 (the first URL returned HTTP 404; the new URL has
+    no statement about TLS), D55 (the `cdn` extension needs Azure CLI 2.85.0
+    and has the options `--server-tls-group-policy` and `--server-tls-groups`),
+    D62 (the default Schannel groups and the minimum Windows builds), D38 and
+    D39 (type `provider source code`). New rows D73 to D79.
+  - `cloudflare.md`: the encryption mode `off` gives `NO-TLS` on the visitor
+    hop, also when `tls_1_3` is `on`. The origin hop and a Worker `fetch()`
+    are `UNKNOWN` without a record of the handshake. Before, a test of the
+    origin gave `PQ` from `docs`. An origin that does not accept
+    `X25519MLKEM768` is `CLASSICAL`, also if it accepts a different ML-KEM
+    group. The `curl` commands keep the token out of the argument list
+    (`--variable`, `curl` 8.3.0), have a time limit, show API errors and the
+    number of pages, and keep the origin address and the Spectrum hostname.
+    `wrangler deployments list --name` needs no change of directory.
+  - `azure.md`: `az extension list` first, because the Azure CLI installs a
+    missing extension automatically. New commands for the routing rules of
+    Application Gateway, for function apps and for Front Door (classic). A
+    Schannel client with the default groups is `CLASSICAL` from docs. The
+    Load Balancer row has the test result of the backend, as on AWS and GCP.
+  - `gcp.md`: the trap `GCP-GKE-APPPROTOCOL` is only for a pod that serves
+    TLS or a Service with the Ingress annotation. No row for the `serve404`
+    and `serve500` backend services of a Gateway. The table of load balancer
+    types has lines for a target HTTP proxy, a target TCP proxy and the
+    pass-through types. The `kubectl` commands use full resource names.
+  - `kubernetes.md`: `jq` filters for the `kubectl get` commands, so that the
+    environment variables of containers are not printed. Without a handshake
+    record, a measured classical default is `CLASSICAL` from `docs`, and each
+    other case is `UNKNOWN`. A caution for `COMPLIANCE_POLICY=pqc` on a
+    ztunnel with the OpenSSL provider. For a public gateway, the first change
+    is `tlsDefaults.ecdhCurves`.
+  - `aws-elb.md`: no row for a `UDP`, `QUIC` or `TCP_QUIC` listener. A
+    `TCP_UDP` listener is tested on TCP.
+  - `SKILL.md` rule 1 permits `kubectl get` with the permission of the user,
+    and names the file write tool for a report in a file. The README
+    allowlist names `Write`, `az`, `curl`, `wrangler` and `kubectl`.
+  - Report format: the `Mode` line is `hostnames-only` or a list of `gcp`,
+    `aws`, `azure`, `cloudflare`, `kubernetes`, `proxies` with `+`. A
+    `measured` cell can start with `log:` or `capture:`. The line "docs only"
+    is for one provider and only for rows with `docs` evidence. A new fixed
+    line says that each test reached one address of the hostname. It is a
+    limit, not a DNS result. The "does not cover" line has no "TLS
+    pass-through routes" and has "UDP and QUIC listeners". The checker, the
+    fixtures and the scenarios follow.
+  - `EDGE-NOT-YOURS` is P1 only if a row of that endpoint or of its origin is
+    `CLASSICAL` or `NO-TLS`. If not, it is P3. Scenario S10 now agrees with
+    the P1 priority of `AWS-APIGW-HTTP-API`.
+  - Scripts: `install-tools.sh` writes a wrapper script for the container
+    OpenSSL (a shell function did not work with `timeout`), checks that the
+    package manager exists, does not install `curl`, and gives each command
+    an empty stdin. `selftest.sh` sends no `-servername` for an IP address
+    and offers the group of the local server in its start check.
+    `check-tools.sh` does not require `curl`. `check.sh` checks
+    `scripts/lab/` and uses `grep -E`. The lab scripts refuse an unknown name
+    before they start, and `kubernetes.sh --rmi` removes only kind node
+    images.
 
 ## 1.4.2 - 2026-12-05
 

@@ -23,15 +23,15 @@ NOT_CHECKED = [
 ]
 
 RULES = [
-    ("HEADER", "title line, header lines in order, a date in YYYY-MM-DD, a mode from the list"),
+    ("HEADER", "title line, header lines in order, a date in YYYY-MM-DD, a mode: hostnames-only or provider names with +"),
     ("VERSION", "the line '- Skill version: X.Y.Z' is present; it equals the version in SKILL.md"),
     ("SECTIONS", "the required sections are present, in order, with no extra section"),
-    ("COLUMNS", "each table has the column names of report.md, in order, and each row has that many cells"),
+    ("COLUMNS", "each table has the column names of report.md, a separator line, and rows with that many cells"),
     ("EMPTY", "an empty table or list says 'none'; a table with rows does not"),
     ("STATUS", "the status is PQ, CLASSICAL, NO-TLS, UNKNOWN or N/A"),
     ("EVIDENCE-TYPE", "the evidence type is measured, config, docs or -"),
     ("EVIDENCE-TYPE-STATUS", "UNKNOWN and N/A have '-'; the other statuses do not"),
-    ("EVIDENCE-CELL", "the Evidence cell is not empty; a docs row cites an ID; a measured row starts with a test letter"),
+    ("EVIDENCE-CELL", "the Evidence cell is not empty; a docs row cites an ID; a measured row starts with a test letter, log: or capture:"),
     ("EVIDENCE-ID", "each evidence ID that a row cites has a line in evidence.md"),
     ("MEASURED-PQ", "a measured PQ row shows an ML-KEM group in its evidence"),
     ("EGRESS-PQ", "a PQ status in hop 3 needs the evidence type measured"),
@@ -48,7 +48,7 @@ RULES = [
     ("P1-TRAP", "a P1 line does not use a trap that has no P1 priority"),
     ("P1-ROW", "a P1 line names a row, and that row is CLASSICAL or NO-TLS"),
     ("MODE-HOSTNAMES", "in hostnames-only mode: no hop 2 row, no config evidence, and the 'No cloud access' line"),
-    ("DOCS-ONLY", "a Cloudflare or Azure row needs the line 'docs only' for that provider in 'Not checked'"),
+    ("DOCS-ONLY", "a Cloudflare or Azure row with docs evidence needs the line 'docs only' for that provider"),
     ("NOT-CHECKED-FIXED", "'Not checked' has the line 'This skill does not cover:' and ends with the share warning"),
     ("NO-OFFER", "the report does not offer to apply the changes"),
 ]
@@ -70,7 +70,21 @@ COLUMNS = {
     "Hop 3: service to service": ["Provider", "From", "To", "Status", "Evidence type", "Evidence", "Traps"],
 }
 HEADER_KEYS = ["Skill version", "Date (UTC)", "Mode", "Scope", "OpenSSL"]
-MODES = ["hostnames-only", "gcp", "aws", "gcp+aws"]
+# Mode: "hostnames-only", or one or more of these names in this order, joined with "+".
+MODE_PARTS = ["gcp", "aws", "azure", "cloudflare", "kubernetes", "proxies"]
+
+
+def mode_ok(mode):
+    if mode == "hostnames-only":
+        return True
+    parts = mode.split("+")
+    if not parts or any(p not in MODE_PARTS for p in parts) or len(set(parts)) != len(parts):
+        return False
+    return parts == [p for p in MODE_PARTS if p in parts]
+
+
+def is_separator(cells):
+    return bool(cells) and all(re.match(r"^:?-{3,}:?$", c) for c in cells)
 STATUSES = ["PQ", "CLASSICAL", "NO-TLS", "UNKNOWN", "N/A"]
 KINDS = ["measured", "config", "docs", "-"]
 HOP_TYPES = {"Hop 1: client to edge": "client-edge", "Hop 2: edge to backend": "edge-backend",
@@ -168,6 +182,8 @@ def parse_blocks(body):
                 table = {"line": i, "header": split_row(raw), "rows": [], "sep": False}
             elif not table["sep"]:
                 table["sep"] = True
+                if not is_separator(split_row(raw)):
+                    table["badsep"] = i
             else:
                 table["rows"].append((i, split_row(raw)))
         elif raw.strip():
@@ -207,8 +223,9 @@ def check(path, skill_dir, evidence_ids, traps, skill_version, match_version):
     if "Date (UTC)" in hvals and not re.match(r"^\d{4}-\d{2}-\d{2}$", hvals["Date (UTC)"][1]):
         r.bad(hvals["Date (UTC)"][0], "HEADER", "the date is not YYYY-MM-DD")
     mode = hvals.get("Mode", (1, ""))[1]
-    if "Mode" in hvals and mode not in MODES:
-        r.bad(hvals["Mode"][0], "HEADER", "mode '%s' is not one of %s" % (mode, ", ".join(MODES)))
+    if "Mode" in hvals and not mode_ok(mode):
+        r.bad(hvals["Mode"][0], "HEADER", "mode '%s' is not hostnames-only or a list of %s in this order with '+'"
+              % (mode, ", ".join(MODE_PARTS)))
 
     # Sections
     names = [s["name"] for s in sections]
@@ -233,6 +250,8 @@ def check(path, skill_dir, evidence_ids, traps, skill_version, match_version):
         if table is None:
             r.bad(sec["line"], "COLUMNS", "section '%s' has no table" % name)
             continue
+        if table.get("badsep"):
+            r.bad(table["badsep"], "COLUMNS", "the second line of the table of '%s' is not a separator line" % name)
         if table["header"] != COLUMNS[name]:
             r.bad(table["line"], "COLUMNS", "table of '%s' has wrong column names" % name)
             continue
@@ -260,8 +279,8 @@ def check(path, skill_dir, evidence_ids, traps, skill_version, match_version):
         rows = rows_of.get(name, [])
         prev = None
         for i, row in rows:
-            status = row["Status"]
-            kind = row["Evidence type"]
+            status = row["Status"] = row["Status"].strip("`")
+            kind = row["Evidence type"] = row["Evidence type"].strip("`") or row["Evidence type"]
             ev = row["Evidence"]
             if status not in STATUSES:
                 r.bad(i, "STATUS", "status '%s' is not allowed" % status)
@@ -279,19 +298,20 @@ def check(path, skill_dir, evidence_ids, traps, skill_version, match_version):
             if kind == "docs" and not cited:
                 r.bad(i, "EVIDENCE-CELL", "a docs row must cite an evidence ID")
             if kind == "measured":
-                if not re.match(r"^`*(A2|A|B|C|D):", ev):
-                    r.bad(i, "EVIDENCE-CELL", "a measured row must start with a test letter and a colon")
+                if not re.match(r"^`*(A2|A|B|C|D|log|capture):", ev):
+                    r.bad(i, "EVIDENCE-CELL",
+                          "a measured row must start with a test letter, 'log' or 'capture', and a colon")
                 if status == "PQ" and not re.search(r"ML-?KEM", ev, re.I):
                     r.bad(i, "MEASURED-PQ", "a measured PQ row shows no ML-KEM group")
             if name == "Hop 3: service to service" and status == "PQ" and kind != "measured":
                 r.bad(i, "EGRESS-PQ", "egress PQ needs a handshake record (evidence type measured), not '%s'" % kind)
-            if "TLS 1.2 accepted" in row and row["TLS 1.2 accepted"] not in ("yes", "no", "not tested"):
+            if "TLS 1.2 accepted" in row and row["TLS 1.2 accepted"].strip("`") not in ("yes", "no", "not tested"):
                 r.bad(i, "TLS12-CELL", "'TLS 1.2 accepted' is '%s'" % row["TLS 1.2 accepted"])
             if "Certificate" in row and not row["Certificate"]:
                 r.bad(i, "CERT-CELL", "the Certificate cell is empty")
             tcell = row["Traps"]
             if tcell != "-":
-                for t in [x.strip() for x in tcell.split(",")]:
+                for t in [x.strip().strip("`") for x in tcell.split(",")]:
                     if t not in traps:
                         r.bad(i, "TRAPS-CELL", "trap '%s' is not defined in the reference files" % t)
             key = (row["Provider"].casefold(), (row.get("Entry point") or row.get("From", "")).casefold())
@@ -299,10 +319,12 @@ def check(path, skill_dir, evidence_ids, traps, skill_version, match_version):
                 r.bad(i, "SORT", "row is not in order by provider, then entry point")
             prev = key
             prov = row["Provider"].casefold()
-            if prov.startswith("cloudflare") or prov.startswith("azure"):
+            if (prov.startswith("cloudflare") or prov.startswith("azure")) and (
+                    kind == "docs" or "from docs" in ev.casefold()):
                 docs_providers.add("Cloudflare" if prov.startswith("cloudflare") else "Azure")
-            if name == "Hop 3: service to service" and "cloud run" in row["From"].casefold():
-                imgs = [t for t in re.findall(r"`([^`]+)`", row["From"]) if re.search(r"[/:@]", t)]
+            if name == "Hop 3: service to service" and row["From"].casefold().startswith("cloud run"):
+                # egress.md: "Cloud Run image `IMAGE`: service NAME, job NAME". The first backtick text is the image.
+                imgs = re.findall(r"`([^`]+)`", row["From"])[:1]
                 if not imgs:
                     r.bad(i, "CLOUDRUN-IMAGE", "a Cloud Run row names no image in backticks")
                 for img in imgs:

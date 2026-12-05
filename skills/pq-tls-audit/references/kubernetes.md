@@ -20,13 +20,20 @@ hops: client to ingress (the data plane is the server), ingress to backend pod
 3. If you can read the cluster objects but cannot test, use the "Default" and
    "Setting" results below. Evidence type `config`. Write the image tag in the
    `Evidence` cell.
-4. For the backend hop and the mesh hops, a handshake record decides. Without
-   a record, write `UNKNOWN`. Do not write `PQ` from this file alone (see
-   `egress.md`, rule 6).
+4. For the backend hop and the mesh hops, a handshake record decides. The
+   evidence type is then `measured`, and the `Evidence` cell starts with
+   `log:` or `capture:` (`report.md`). Without a record, use these two rules:
+   - The image version is a version of this file, the settings are the
+     default, and the result of this file is `CLASSICAL`: write `CLASSICAL`,
+     evidence type `docs`, with the ID of the measurement, for example
+     `D32`. Write the image tag in the `Evidence` cell.
+   - Each other case: write `UNKNOWN`. Do not write `PQ` from this file
+     alone (see `egress.md`, rule 6). If you did not read the image version,
+     write "version not read" in the `Evidence` cell.
 5. The commands in "What to read in a cluster" are `get` commands. Rule 1 of
-   `SKILL.md` does not name `kubectl`. Ask the user for permission before you
-   run them. Do not run `kubectl exec`, `port-forward`, `apply`, `edit` or
-   `patch`. Do not read the data of a `Secret`.
+   `SKILL.md` permits them only with the permission of the user. Ask before
+   you run them. Do not run `kubectl exec`, `port-forward`, `apply`, `edit`
+   or `patch`. Do not read the data of a `Secret`.
 
 ## What was measured
 
@@ -159,9 +166,21 @@ Settings, measured in this order:
 4. The source of Istio 1.30.9 describes `pqc` as "experimental" and says it
    forces `X25519MLKEM768`, TLS 1.3 and two TLS 1.3 cipher suites (D38). The
    source of ztunnel 1.30.9 sets the key exchange group list to
-   `X25519MLKEM768` for this value (D39). The lab found no Istio page that
-   documents `pqc`. The lab did not test a workload that supports TLS 1.2
-   only. Expect that it fails to connect.
+   `X25519MLKEM768` for this value (D39). The Istio reference of
+   `pilot-discovery` documents the variable and the value `pqc`, and calls
+   the policy experimental (D76). The lab did not test a workload that
+   supports TLS 1.2 only. Expect that it fails to connect.
+5. CAUTION: a ztunnel that is built with the OpenSSL provider stops at start
+   with `COMPLIANCE_POLICY=pqc` if its OpenSSL is older than 3.5.0. The
+   source has the text "COMPLIANCE_POLICY=pqc requires OpenSSL >=3.5.0"
+   (D77). The lab measured the default build with the `tls-aws-lc` provider
+   only (D33). Put this caution before a change that sets the variable on
+   ztunnel.
+6. For a public ingress gateway, setting 1 (`tlsDefaults.ecdhCurves` with
+   `X25519MLKEM768` first and `X25519` second) makes the gateway `PQ` and
+   keeps the classical clients. Setting 2 refuses each client that has no
+   `X25519MLKEM768`. Name setting 1 first in "What to change" for a public
+   gateway.
 
 ## Traefik as a Kubernetes ingress (D34)
 
@@ -206,13 +225,27 @@ exchange "hybrid ML-KEM-768 + X25519" (D40).
 
 Run each command only with the permission of the user. All are read-only.
 
-1. Find the data planes: `kubectl get pods -A -o json`, then filter the image
-   names with `jq`. Look for `ingress-nginx/controller`, `envoyproxy/envoy`,
-   `istio/proxyv2`, `istio/ztunnel`, `traefik` and `linkerd/proxy`.
-2. ingress-nginx: `kubectl -n NAMESPACE get configmap ingress-nginx-controller -o yaml`.
-   Look for `ssl-ecdh-curve`, `ssl-protocols`, `http-snippet`,
-   `server-snippet`. Then `kubectl get ingress -A -o json` and look for the
-   annotations `backend-protocol`, `ssl-ciphers`, `configuration-snippet`.
+CAUTION: the full output of a Pod, a Deployment or a DaemonSet contains the
+environment variables of the containers, and these can hold secrets. Use the
+`jq` filter that is given, as it is. Do not run these commands without the
+pipe. A snippet in a ConfigMap or in an annotation can also hold a secret.
+Do not copy a snippet into the report.
+
+The names `ingress-nginx-controller`, `istio`, `istiod`, `ztunnel` and
+`linkerd-config` are the defaults of the charts. A Helm release name or an
+Istio revision changes them, for example `istiod-REVISION`. If a command
+finds nothing, ask the user for the name, or write the command in "Not
+checked".
+
+1. Find the data planes: `kubectl get pods -A -o json`, piped into
+   `jq -r '[.items[].spec | (.containers[], (.initContainers // [])[]) | .image] | unique | .[]'`.
+   The result is the list of image names only. Look for
+   `ingress-nginx/controller`, `envoyproxy/envoy`, `istio/proxyv2`,
+   `istio/ztunnel`, `traefik` and `linkerd/proxy`.
+2. ingress-nginx: `kubectl -n NAMESPACE get configmap ingress-nginx-controller -o json`,
+   piped into `jq '.data | {"ssl-ecdh-curve","ssl-protocols","http-snippet","server-snippet"}'`.
+   Then `kubectl get ingress -A -o json`, piped into
+   `jq '[.items[] | {namespace:.metadata.namespace,name:.metadata.name,annotations:((.metadata.annotations // {}) | with_entries(select(.key | test("backend-protocol|ssl-ciphers|configuration-snippet|^traefik.ingress.kubernetes.io"))))}]'`.
 3. Envoy Gateway: `kubectl get clienttrafficpolicies.gateway.envoyproxy.io -A -o yaml`,
    `kubectl get backendtlspolicies -A -o yaml`,
    `kubectl get envoyproxies.gateway.envoyproxy.io -A -o yaml`,
@@ -220,9 +253,11 @@ Run each command only with the permission of the user. All are read-only.
    `kubectl get gatewayclass -o yaml` (for the `parametersRef`). Look for
    `ecdhCurves`, `minVersion`, `maxVersion`.
 4. Istio: `kubectl -n istio-system get configmap istio -o jsonpath='{.data.mesh}'`
-   (look for `tlsDefaults`, `meshMTLS`), `kubectl -n istio-system get deploy istiod -o yaml`
-   and `kubectl -n istio-system get ds ztunnel -o yaml` (look for the
-   environment variable `COMPLIANCE_POLICY`). Then
+   (look for `tlsDefaults`, `meshMTLS`). Then
+   `kubectl -n istio-system get deploy istiod -o json` and
+   `kubectl -n istio-system get ds ztunnel -o json`, each piped into
+   `jq '[.spec.template.spec.containers[] | {image, policy:[(.env // [])[] | select(.name=="COMPLIANCE_POLICY") | .value]}]'`.
+   The filter prints the image and the variable `COMPLIANCE_POLICY` only. Then
    `kubectl get destinationrules.networking.istio.io -A -o yaml` (look for
    `tls.mode`), `kubectl get gateways.networking.istio.io -A -o yaml`,
    `kubectl get peerauthentications.security.istio.io -A -o yaml`, and
@@ -230,19 +265,23 @@ Run each command only with the permission of the user. All are read-only.
    `istio.io/dataplane-mode`). Do not read the `Secret` of a `credentialName`.
 5. Traefik: `kubectl get tlsoptions.traefik.io -A -o yaml`,
    `kubectl get serverstransports.traefik.io -A -o yaml`, and the Ingress
-   annotations with the prefix `traefik.ingress.kubernetes.io`.
+   annotations with the prefix `traefik.ingress.kubernetes.io` (command 2
+   prints them).
 6. Linkerd: `kubectl get ns -o yaml` (the annotation `linkerd.io/inject`),
    `kubectl -n linkerd get configmap linkerd-config -o yaml`, and the image tag
-   of the container `linkerd-proxy`.
+   of the container `linkerd-proxy` (command 1 prints the images).
 7. A pod that has no sidecar and no ambient label is not in the mesh. Its
    traffic is not covered by any mesh result above.
 
 ## Traps for the report
 
-Write these in the `Notes` or `Evidence` cell when they apply.
+These are not trap IDs. The report has no `Notes` column. Write them as a
+note at the end of the `Evidence` cell (rule 8 of `report.md`) when they
+apply.
 
 1. A default Istio mesh is `CLASSICAL` on every hop that the lab measured.
-   Envoy Gateway, ingress-nginx and Linkerd are `PQ` by default.
+   Envoy Gateway, ingress-nginx and Linkerd negotiated `X25519MLKEM768` by
+   default in the lab.
 2. In Istio, `tlsDefaults.ecdhCurves` does not change the sidecar mTLS (D37).
    A report that says "ecdhCurves set, so the mesh is PQ" is wrong.
 3. In Istio ambient, the server side accepts PQ, but the default client sends
@@ -262,5 +301,6 @@ Write these in the `Notes` or `Evidence` cell when they apply.
 
 ## Evidence
 
-This file uses D30 to D42 of `evidence.md`. `proxies.md` has the results for
-the same proxies outside a cluster.
+This file uses D30 to D42, D76 and D77 of `evidence.md`. It also names D27
+and D28, the results for Traefik and Envoy outside a cluster. `proxies.md`
+has those results.

@@ -31,7 +31,9 @@ Network Load Balancer. The author measured the two types (D8, D50).
 1. Read `SslPolicy` of each `HTTPS` or `TLS` listener. A policy with `-PQ-` in
    its name offers a post-quantum key exchange to TLS 1.3 clients. A policy
    with `CNSA2` in its name offers the pure group `MLKEM1024`. The other `-PQ-`
-   policies offer the three hybrid groups.
+   policies offer the three hybrid groups. The `CNSA2` policies are in the
+   policy list of the Application Load Balancer only. The list of the Network
+   Load Balancer has no `CNSA2` policy (D3).
 2. A policy without `-PQ-` in its name: status `CLASSICAL`, evidence type
    `config`.
 3. If `SslPolicy` is `ELBSecurityPolicy-2016-08`, add the trap
@@ -55,16 +57,20 @@ Network Load Balancer. The author measured the two types (D8, D50).
    ML-KEM group with TLS 1.3".
 7. An `HTTP` listener is `NO-TLS`. Do not write a row if all its actions are
    `redirect` actions to HTTPS.
-8. A `TCP` or `UDP` listener of a Network Load Balancer does not terminate
-   TLS. The target is the TLS endpoint, and the `edge-backend` hop is `N/A`.
-   The TLS session is end to end between the client and the target. In the
-   measurement, the target received the ClientHello of the client, and the
-   client received the certificate of the target (D52). Test the listener
-   with `openssl-tests.md`. The result is the result of the target. No
-   setting of the load balancer changes it. Add the note "TCP listener: the
-   target terminates TLS". A `PQ` status needs a target that supports the
-   group.
-9. Classic Load Balancer: read `Protocol` of each listener in
+8. A `TCP` or `TCP_UDP` listener of a Network Load Balancer does not
+   terminate TLS. The target is the TLS endpoint, and the `edge-backend` hop
+   is `N/A`. The TLS session is end to end between the client and the target.
+   In the measurement of a `TCP` listener, the target received the
+   ClientHello of the client, and the client received the certificate of the
+   target (D52). Test the TCP port of the listener with `openssl-tests.md`.
+   The result is the result of the target. No setting of the load balancer
+   changes it. Add the note "TCP listener: the target terminates TLS". A
+   `PQ` status needs a target that supports the group. A `TCP_UDP` listener
+   was not measured.
+9. Write no row for a `UDP`, `QUIC` or `TCP_QUIC` listener (D78). The tests
+   of `openssl-tests.md` use TLS over TCP, and this skill does not cover
+   QUIC. Write the listener in "Not checked".
+10. Classic Load Balancer: read `Protocol` of each listener in
    `ListenerDescriptions`. A Classic Load Balancer has no post-quantum
    support (D5). For an `HTTPS` or `SSL` listener that you cannot test, the
    status is `CLASSICAL`, evidence type `docs`, evidence `D5`. Add the trap
@@ -98,9 +104,10 @@ case on an Application Load Balancer:
 - A PQ listener with an RFC 9151 listener: the load balancer offers classical
   groups only.
 
-If the listener is a `TCP` or `UDP` listener, the `edge-backend` hop is `N/A`
-(rule 8 of the `client-edge` rules). Do not use the rules below for it. They
-are for a listener that terminates TLS.
+If the listener is a `TCP` or `TCP_UDP` listener, the `edge-backend` hop is
+`N/A` (rule 8 of the `client-edge` rules). A `UDP`, `QUIC` or `TCP_QUIC`
+listener has no rows (rule 9). Do not use the rules below for these
+listeners. They are for a listener that terminates TLS.
 
 Use the first rule that matches.
 
@@ -170,7 +177,10 @@ Use the first rule that matches.
 
 The load balancer logs do not show the handshake with the target. The
 connection log of an Application Load Balancer shows the group of the client
-handshake in the field `tls_keyexchange`.
+handshake in the field `tls_keyexchange`. The author read that field in a
+measurement. The access log of a `TLS` listener of a Network Load Balancer
+also has the field `tls_keyexchange` (D78). The author did not read that
+log.
 
 ## Traps
 
@@ -182,4 +192,4 @@ handshake in the field `tls_keyexchange`.
 
 ## Evidence
 
-This file uses D2, D3, D5, D8, D50, D51 and D52 of `evidence.md`.
+This file uses D2, D3, D5, D8, D50, D51, D52 and D78 of `evidence.md`.
