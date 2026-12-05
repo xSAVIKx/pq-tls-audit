@@ -66,7 +66,10 @@ request in the same conversation.
     permission allowlist can refuse a compound command. In PowerShell 7, the
     forms of `references/windows.md` are permitted.
 11. Read the files of this skill with your file read tool, not with `grep`
-    or `cat`. If you got this file from a URL, use your URL read tool. Do not print environment variables with `echo`, `env` or
+    or `cat`. If you got this file from a URL, get each reference file with
+    the same URL read tool, or with `curl -fsSL`, from the same base URL and
+    the same version tag only. `curl` is permitted for this use and for the calls of
+    `references/cloudflare.md` only. Do not print environment variables with `echo`, `env` or
     `printenv`. If the user names an AWS profile, add `--profile NAME` to
     each `aws` command.
 12. If the session refuses a command, do not try to go around the refusal.

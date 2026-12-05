@@ -368,8 +368,8 @@ for my GCP project and the hostnames example.com and api.example.com.
 ```
 
 That file tells the agent to read `SKILL.md` of a fixed version from this
-repository. The agent needs a tool that can read a URL. If your agent has a
-permission allowlist, also permit that tool.
+repository. The agent needs a tool that can read a URL, or `curl`. If your
+agent has a permission allowlist, also permit that tool.
 
 ## A run with no person to answer
 

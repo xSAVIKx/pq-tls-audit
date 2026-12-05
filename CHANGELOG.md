@@ -315,6 +315,14 @@ cloud account.
   behavior with `allow-all` is `NO-TLS`. A viewer policy `allow-all` gets a
   P1 line. The `--query` text reads the origin groups. D23 has the statement
   about the protocol to an S3 bucket origin.
+- `aws-elb.md`, `evidence.md` (D50, D51, D52, D78): the Network Load
+  Balancer is now measured. A `TLS` listener gave the same results as an
+  Application Load Balancer for the client hop and for the target hop. A
+  `TCP` listener is end to end. These statements have the IDs of the next
+  version, so the IDs in `evidence.md` are not continuous.
+- `SKILL.md`: an agent that got the skill from a URL gets the reference
+  files from the same base URL and the same tag. The agent can write the
+  report to a file when the user asks for it.
 - `aws-lambda.md`: `AWS-LAMBDA-CRYPTO-POLICY` uses the priorities of
   `egress.md`: P1 for the internet or an unknown destination, P2 in the AWS
   network.
