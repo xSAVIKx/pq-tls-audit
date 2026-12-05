@@ -1,0 +1,266 @@
+# Kubernetes: ingress controllers and service meshes
+
+Load when: the user runs ingress-nginx, Envoy Gateway, Istio, Traefik as an
+ingress, or Linkerd, and you must decide the TLS status of a hop that the data
+plane terminates or starts.
+
+This file is not a provider file. It has no inventory and no traps. It gives
+measured results for the default data plane images of five projects, and the
+setting that turns the post-quantum key exchange on. Use it to read three
+hops: client to ingress (the data plane is the server), ingress to backend pod
+(the data plane is the client), and proxy to proxy inside a mesh.
+`scripts/lab/kubernetes.sh` rebuilds the lab.
+
+## How to use this file
+
+1. Find the data plane, its image tag and its TLS library. A result is a fact
+   only for that image version. Charts and settings change between versions.
+2. If you can run the tests of `openssl-tests.md` against the ingress, the
+   test result has priority over this file (rule: `measured` over `config`).
+3. If you can read the cluster objects but cannot test, use the "Default" and
+   "Setting" results below. Evidence type `config`. Write the image tag in the
+   `Evidence` cell.
+4. For the backend hop and the mesh hops, a handshake record decides. Without
+   a record, write `UNKNOWN`. Do not write `PQ` from this file alone (see
+   `egress.md`, rule 6).
+5. The commands in "What to read in a cluster" are `get` commands. Rule 1 of
+   `SKILL.md` does not name `kubectl`. Ask the user for permission before you
+   run them. Do not run `kubectl exec`, `port-forward`, `apply`, `edit` or
+   `patch`. Do not read the data of a `Secret`.
+
+## What was measured
+
+Method (D36). The lab used a real cluster: kind v0.33.0 (Kubernetes v1.37.0,
+one node) on a rootless docker daemon. The charts were installed with helm at
+the versions in the table. The origin was `openssl s_server -www -trace
+-groups X25519MLKEM768:X25519` in a pod (OpenSSL 3.5.9). The host sent the
+tests A, A2, B and C of `openssl-tests.md` through `kubectl port-forward`,
+which forwards plain TCP. The origin trace gave the ClientHello and the
+ServerHello of the backend hop. For the mesh hops, a pod with `hostNetwork`
+ran `tshark` on the node and decoded the hellos. All results below come from
+this real cluster. No result comes from a container that only mirrors a data
+plane. The ingress controllers had no load balancer. The lab did not measure a
+cloud load balancer in front of them.
+
+The lab did not measure an origin without `X25519MLKEM768`, a Hello Retry
+Request, a certificate check by the client, other versions, or more than one
+node.
+
+## Results
+
+The columns give the negotiated group, or the offered key shares. "PQ" means
+`X25519MLKEM768`. "Setting" is the config in the section of the data plane.
+
+| Data plane | Library | Client to ingress, default | Ingress to backend, default | With setting |
+| --- | --- | --- | --- | --- |
+| ingress-nginx 1.15.1 (nginx 1.27.1) | OpenSSL 3.5.5 | PQ | key shares PQ and x25519; negotiated PQ | same as default. Setting: ConfigMap keys |
+| Envoy Gateway 1.10.0 (Envoy 1.40.2) | BoringSSL | PQ | key shares PQ and x25519; negotiated PQ | same as default. Setting: policy objects |
+| Istio 1.30.9 ingress gateway (Envoy 1.38.10-dev) | BoringSSL | `CLASSICAL` (x25519) | `CLASSICAL` (x25519) | PQ with `tlsDefaults` or `COMPLIANCE_POLICY=pqc` |
+| Istio 1.30.9 sidecar to sidecar | BoringSSL | not applicable | `CLASSICAL` (x25519, TLS 1.3) | PQ with `COMPLIANCE_POLICY=pqc` on istiod only |
+| Istio 1.30.9 ambient, ztunnel to ztunnel | rustls, aws-lc | server accepts PQ | key share x25519 only; negotiated x25519 | PQ with `COMPLIANCE_POLICY=pqc` on ztunnel |
+| Traefik 3.8.0 as ingress | Go 1.27.4 | PQ | key shares PQ and x25519; negotiated PQ | same as the container (D27) |
+| Linkerd edge-26.12.1 (proxy 2.375.0) | rustls, aws-lc-rs | server accepts PQ | key shares PQ and x25519; negotiated PQ | no setting needed |
+
+The image digests are in D30 to D35.
+
+## ingress-nginx (D30)
+
+Chart `ingress-nginx` 4.15.1, controller image `registry.k8s.io/ingress-nginx/controller:v1.15.1`.
+nginx 1.27.1 was built with OpenSSL 3.5.5, and the image ships OpenSSL 3.5.5.
+The Kubernetes project archived the repository `kubernetes/ingress-nginx` on
+2026-03-23 (D41). The chart still installs. Report that no fix for a future
+TLS defect is promised.
+
+1. Client to ingress, default: the generated `nginx.conf` has `ssl_ecdh_curve
+   auto;`. Tests A and B completed with `X25519MLKEM768`. Test A2 did not
+   complete. Test C completed with TLS 1.2 and `X25519`.
+2. Ingress to backend, default: with the annotation
+   `nginx.ingress.kubernetes.io/backend-protocol: "HTTPS"`, the ClientHello
+   offered `X25519MLKEM768`, `x25519`, `secp256r1`, `x448`, `secp384r1`,
+   `secp521r1`, `ffdhe2048` and `ffdhe3072`, with the key shares
+   `X25519MLKEM768` and `x25519`. The origin selected `X25519MLKEM768`.
+3. Setting, in the controller ConfigMap (`ingress-nginx-controller`):
+   `ssl-ecdh-curve: "X25519MLKEM768:X25519"` for the server side, and
+   `http-snippet: "proxy_ssl_conf_command Groups X25519MLKEM768:X25519;"` for
+   the backend side. The results equal the default, but the backend
+   ClientHello then offered `X25519MLKEM768` and `x25519` with one key share.
+4. With `X25519` in both keys, test A did not complete, and the backend hop
+   negotiated `x25519`. The keys work.
+5. The `http-snippet` key is a ConfigMap key. The lab did not test the
+   annotations `server-snippet` and `configuration-snippet`.
+
+## Envoy Gateway (D31)
+
+Chart `gateway-helm` 1.10.0. The data plane image is
+`envoyproxy/envoy:distroless-v1.40.2` (BoringSSL). The lab used a `Gateway`
+with an HTTPS listener, an `HTTPRoute`, and a `BackendTLSPolicy` for the
+backend.
+
+1. Client to ingress, default: tests A and B completed with
+   `X25519MLKEM768`. Test A2 did not complete. Test C completed with TLS 1.2
+   and `X25519`.
+2. Ingress to backend, default, with a `BackendTLSPolicy`: the upstream
+   `tls_params` had a minimum of TLS 1.2 and a maximum of TLS 1.3. The
+   ClientHello offered `X25519MLKEM768`, `x25519` and `secp256r1`, with the
+   key shares `X25519MLKEM768` and `x25519`. The origin selected
+   `X25519MLKEM768`. This differs from a hand-written Envoy (D28), where the
+   default upstream is TLS 1.2 and `CLASSICAL`.
+3. The Envoy Gateway API reference says that the default curves are `X25519`
+   and `P-256` (D42). The measurement shows `X25519MLKEM768` first. Trust the
+   measurement. Write the difference in the report.
+4. Setting, server side: a `ClientTrafficPolicy` with `spec.tls.ecdhCurves`
+   (`[X25519MLKEM768, X25519]`). Setting, backend side: an `EnvoyProxy` with
+   `spec.backendTLS.ecdhCurves`, referenced by the `parametersRef` of the
+   `GatewayClass`. Both gave the same result as the default. The Envoy
+   `config_dump` showed `ecdh_curves ['X25519MLKEM768', 'X25519']`.
+5. With `[X25519]` in both objects, test A did not complete and the backend
+   hop negotiated `x25519`. A group list without ML-KEM turns PQ off.
+6. The lab did not test the `Backend` resource (`spec.tls`) and did not test a
+   backend without a `BackendTLSPolicy`.
+
+## Istio (D32, D33)
+
+Charts `base`, `istiod` (profile `ambient`), `cni`, `ztunnel` and `gateway`,
+all 1.30.9. The ingress gateway and the sidecars run `istio/proxyv2:1.30.9-distroless`
+(Envoy 1.38.10-dev, BoringSSL). ztunnel is Rust: rustls with aws-lc, built with
+Rust 1.94.0.
+
+Default results:
+
+1. Ingress gateway, client to gateway: test A did not complete. Test B and
+   test C completed with `X25519`. The status is `CLASSICAL`.
+2. Gateway to backend (a `DestinationRule` with `tls.mode: SIMPLE`): the
+   ClientHello offered `x25519` and `secp256r1` with one key share, `x25519`.
+   The origin selected `x25519`. A sidecar that originates TLS the same way
+   gave the same ClientHello. The status is `CLASSICAL`.
+3. Sidecar to sidecar (`ISTIO_MUTUAL`): the ClientHello offered `x25519` and
+   `secp256r1`, the key share was `x25519`, and the server selected `x25519`.
+   The status is `CLASSICAL`.
+4. Ambient: the ztunnel ClientHello (HBONE, port 15008) offered `x25519`,
+   `secp256r1`, `secp384r1` and `X25519MLKEM768`, but it sent the key share
+   `x25519` only. The server selected `x25519`. The status is `CLASSICAL`. The
+   ztunnel server side accepted `X25519MLKEM768` (test A completed) and
+   refused TLS 1.2. A client that sends an ML-KEM key share gets PQ.
+
+Settings, measured in this order:
+
+1. `meshConfig.tlsDefaults.ecdhCurves: [X25519MLKEM768, X25519]`. The gateway
+   server side and the `SIMPLE` origination changed to PQ. The sidecar mTLS and
+   ztunnel did not change. This agrees with the Istio reference, which says
+   that mesh mTLS does not respect ECDH curves (D37).
+2. `COMPLIANCE_POLICY=pqc` as an environment variable of `istiod` (helm value
+   `env.COMPLIANCE_POLICY`). The gateway server side, the gateway upstream, the
+   `SIMPLE` origination and the sidecar mTLS changed to PQ only: offered group
+   `X25519MLKEM768`, TLS 1.3 only. Test C then failed with the alert
+   "protocol version". The ambient hop did not change.
+3. `COMPLIANCE_POLICY=pqc` also on the ztunnel DaemonSet (helm value `env.COMPLIANCE_POLICY`
+   of the `ztunnel` chart). The ztunnel ClientHello then offered
+   `X25519MLKEM768` only, with that key share, and the server selected it.
+4. The source of Istio 1.30.9 describes `pqc` as "experimental" and says it
+   forces `X25519MLKEM768`, TLS 1.3 and two TLS 1.3 cipher suites (D38). The
+   source of ztunnel 1.30.9 sets the key exchange group list to
+   `X25519MLKEM768` for this value (D39). The lab found no Istio page that
+   documents `pqc`. The lab did not test a workload that supports TLS 1.2
+   only. Expect that it fails to connect.
+
+## Traefik as a Kubernetes ingress (D34)
+
+Chart `traefik` 43.1.0, Traefik 3.8.0, Go 1.27.4, the same version as the
+container of D27. The results equal D27: the server default accepts
+`X25519MLKEM768` and also `SecP256r1MLKEM768` (test A2 completed), and the
+backend ClientHello offers `X25519MLKEM768` and `x25519` key shares.
+
+1. Setting, server side: a `TLSOption` with `curvePreferences: [X25519MLKEM768,
+   X25519]`, selected by the annotation
+   `traefik.ingress.kubernetes.io/router.tls.options: lab-pqopt@kubernetescrd`.
+   Test A completed and test A2 did not.
+2. A `TLSOption` with `[X25519]` turned PQ off on the server side. It did not
+   change the backend ClientHello. No backend group setting exists in the
+   objects that the lab used (D27).
+3. The backend needs a `ServersTransport` when the origin certificate is not
+   public. Annotate the Service with
+   `traefik.ingress.kubernetes.io/service.serverstransport: NAMESPACE-NAME@kubernetescrd`.
+
+## Linkerd (D35)
+
+Chart `linkerd-control-plane` 2026.12.1 (edge-26.12.1). The proxy is
+`linkerd2-proxy` 2.375.0. Its `Cargo.lock` lists rustls 0.23.46 and aws-lc-rs
+1.19.0. The Linkerd project documents the mesh TLS as TLS 1.3 with the key
+exchange "hybrid ML-KEM-768 + X25519" (D40).
+
+1. Proxy to proxy, default: the ClientHello (port 4143) offered
+   `X25519MLKEM768`, `x25519`, `secp256r1` and `secp384r1`, with the key shares
+   `X25519MLKEM768` and `x25519`. The server selected `X25519MLKEM768`. The
+   status is `PQ`.
+2. The inbound proxy accepted test A and test B with `X25519MLKEM768`, did not
+   complete test A2, and refused TLS 1.2.
+3. The lab found no setting for the key exchange group in the chart or in the
+   documentation. The lab did not test one.
+4. Linkerd secures only the traffic between two meshed pods. A hop to or from
+   an unmeshed workload is outside this result. Test it.
+5. Linkerd has no ingress. Its documentation tells you to mesh the ingress
+   controller. Then the hop from the controller to the pod is this hop, and
+   the hop from the client to the controller is the ingress result.
+
+## What to read in a cluster
+
+Run each command only with the permission of the user. All are read-only.
+
+1. Find the data planes: `kubectl get pods -A -o json`, then filter the image
+   names with `jq`. Look for `ingress-nginx/controller`, `envoyproxy/envoy`,
+   `istio/proxyv2`, `istio/ztunnel`, `traefik` and `linkerd/proxy`.
+2. ingress-nginx: `kubectl -n NAMESPACE get configmap ingress-nginx-controller -o yaml`.
+   Look for `ssl-ecdh-curve`, `ssl-protocols`, `http-snippet`,
+   `server-snippet`. Then `kubectl get ingress -A -o json` and look for the
+   annotations `backend-protocol`, `ssl-ciphers`, `configuration-snippet`.
+3. Envoy Gateway: `kubectl get clienttrafficpolicies.gateway.envoyproxy.io -A -o yaml`,
+   `kubectl get backendtlspolicies -A -o yaml`,
+   `kubectl get envoyproxies.gateway.envoyproxy.io -A -o yaml`,
+   `kubectl get backends.gateway.envoyproxy.io -A -o yaml` and
+   `kubectl get gatewayclass -o yaml` (for the `parametersRef`). Look for
+   `ecdhCurves`, `minVersion`, `maxVersion`.
+4. Istio: `kubectl -n istio-system get configmap istio -o jsonpath='{.data.mesh}'`
+   (look for `tlsDefaults`, `meshMTLS`), `kubectl -n istio-system get deploy istiod -o yaml`
+   and `kubectl -n istio-system get ds ztunnel -o yaml` (look for the
+   environment variable `COMPLIANCE_POLICY`). Then
+   `kubectl get destinationrules.networking.istio.io -A -o yaml` (look for
+   `tls.mode`), `kubectl get gateways.networking.istio.io -A -o yaml`,
+   `kubectl get peerauthentications.security.istio.io -A -o yaml`, and
+   `kubectl get ns --show-labels` (look for `istio-injection` and
+   `istio.io/dataplane-mode`). Do not read the `Secret` of a `credentialName`.
+5. Traefik: `kubectl get tlsoptions.traefik.io -A -o yaml`,
+   `kubectl get serverstransports.traefik.io -A -o yaml`, and the Ingress
+   annotations with the prefix `traefik.ingress.kubernetes.io`.
+6. Linkerd: `kubectl get ns -o yaml` (the annotation `linkerd.io/inject`),
+   `kubectl -n linkerd get configmap linkerd-config -o yaml`, and the image tag
+   of the container `linkerd-proxy`.
+7. A pod that has no sidecar and no ambient label is not in the mesh. Its
+   traffic is not covered by any mesh result above.
+
+## Traps for the report
+
+Write these in the `Notes` or `Evidence` cell when they apply.
+
+1. A default Istio mesh is `CLASSICAL` on every hop that the lab measured.
+   Envoy Gateway, ingress-nginx and Linkerd are `PQ` by default.
+2. In Istio, `tlsDefaults.ecdhCurves` does not change the sidecar mTLS (D37).
+   A report that says "ecdhCurves set, so the mesh is PQ" is wrong.
+3. In Istio ambient, the server side accepts PQ, but the default client sends
+   no ML-KEM key share. Test only the server side and you see PQ. Capture the
+   ClientHello, or read the ztunnel environment.
+4. `COMPLIANCE_POLICY=pqc` removes TLS 1.2 and the classical groups for that
+   component. A peer that does not support PQ cannot connect.
+5. A group list without ML-KEM turns PQ off in each data plane. The lab
+   measured this with `X25519` only.
+6. A load balancer in front of the ingress is a second hop. Test each hop (see
+   `openssl-tests.md`). The lab measured none.
+7. An old image or chart changes the result (see `egress.md`, rule 5). The
+   lab measured only the versions in this file.
+8. The lab data planes made no certificate check of the origin, except Envoy
+   Gateway with a `BackendTLSPolicy`. The lab makes no statement about
+   certificate verification.
+
+## Evidence
+
+This file uses D30 to D42 of `evidence.md`. `proxies.md` has the results for
+the same proxies outside a cluster.
