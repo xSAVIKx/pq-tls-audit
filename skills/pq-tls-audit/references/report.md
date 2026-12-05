@@ -8,7 +8,7 @@ the findings by priority, then by trap ID, then by entry point name. Write
 ```markdown
 # Post-quantum TLS audit report
 
-- Skill version: 1.4.2
+- Skill version: 1.0.0
 - Date (UTC): YYYY-MM-DD
 - Mode: hostnames-only | gcp | aws | gcp+aws
 - Scope: <projects, account, Regions, hostnames>
