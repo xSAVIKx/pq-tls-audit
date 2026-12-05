@@ -84,14 +84,17 @@ Rules for "Not checked". Always write these lines when they are true:
    checked. A `PQ` result in hop 1 says nothing about the hops behind it."
 3. Each Region, project or account that you did not scan.
 4. Each `UNKNOWN` hop, with the test that would decide it.
-5. Always: "This skill does not cover: HTTP/3 (QUIC), managed databases and
+5. If you used `azure.md` or `cloudflare.md`: "Azure: docs only. Cloudflare:
+   docs only. The author measured neither. Each `docs` status needs a test of
+   the endpoint." Name only the provider that you used.
+6. Always: "This skill does not cover: HTTP/3 (QUIC), managed databases and
    caches, VPN and interconnect links, Cognito domains, App Runner, Global
    Accelerator, Gateway Load Balancers, VPC Lattice, AppSync, Cloud Run
    domain mappings, Cloud Run functions URLs, App Engine URLs, Apigee, GCP
-   API Gateway, Media CDN, Cloud Service Mesh, the storage endpoints of S3
+   API Gateway, Media CDN, Cloud Service Mesh, the Azure and Cloudflare services that `azure.md` and `cloudflare.md` do not name, the storage endpoints of S3
    and Cloud Storage, the TLS libraries of workloads other than Cloud Run
    and Lambda, and TLS pass-through routes."
-6. Always, as the last line: "This report contains account IDs and hostnames.
+7. Always, as the last line: "This report contains account IDs and hostnames.
    Remove them before you share it."
 
 ## Priority

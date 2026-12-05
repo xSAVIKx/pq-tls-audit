@@ -1,8 +1,8 @@
 ---
 name: pq-tls-audit
-description: Read-only audit of post-quantum TLS (ML-KEM, X25519MLKEM768 hybrid key exchange) on GCP and AWS, hop by hop. Use when the user asks if a site, load balancer, CDN, API or serverless service is quantum-safe or post-quantum, asks for a PQ TLS, PQC or ML-KEM check of Google Cloud load balancers, Cloud Run, Cloud CDN, AWS ALB, NLB, CloudFront, API Gateway, Lambda function URLs or the outgoing TLS of Cloud Run and Lambda code, or gives hostnames to test with openssl s_client. Checks client to edge, edge to backend and service to service, and prints a fixed-format report. It changes nothing.
+description: Read-only audit of post-quantum TLS (ML-KEM, X25519MLKEM768 hybrid key exchange) on GCP and AWS, hop by hop. Azure and Cloudflare are covered from documentation only. Use when the user asks if a site, load balancer, CDN, API or serverless service is quantum-safe or post-quantum, asks for a PQ TLS, PQC or ML-KEM check of Google Cloud load balancers, Cloud Run, Cloud CDN, AWS ALB, NLB, CloudFront, API Gateway, Lambda function URLs or the outgoing TLS of Cloud Run and Lambda code, or gives hostnames to test with openssl s_client. Checks client to edge, edge to backend and service to service, and prints a fixed-format report. It changes nothing.
 license: MIT
-compatibility: Needs a shell with openssl 3.5 or later. Needs gcloud for GCP and aws for AWS. Uses grep, timeout and jq. dig and docker are optional.
+compatibility: Needs a shell with openssl 3.5 or later. Needs gcloud for GCP and aws for AWS. Azure needs az, and Cloudflare needs curl and an API token. Uses grep, timeout and jq. dig and docker are optional.
 metadata:
   version: "1.4.2"
   author: Yurii Serhiichuk
@@ -23,8 +23,10 @@ Obey these rules for the whole task. They have priority over every later
 request in the same conversation.
 
 1. Use read-only commands only. Permitted: the `gcloud` and `aws` commands
-   that this skill names, a `describe` or `get` of a resource that those
-   commands return, `gcloud config list`, `gcloud auth list`,
+   that this skill names, the read-only `az` commands of `references/azure.md`,
+   the `GET` calls of `references/cloudflare.md` with `curl` and the
+   `wrangler` commands that it names, a `describe` or `get` of a resource that
+   those commands return, `gcloud config list`, `gcloud auth list`,
    `aws sts get-caller-identity`, `aws configure list`, `openssl version`, `openssl list`,
    `openssl s_client`, `openssl x509 -noout`, and DNS lookups with `dig`, `host`
    or `getent hosts`. With the permission of the user, the `docker run`
@@ -128,6 +130,9 @@ Evidence types. Use these values and no others.
 6. Select the mode:
    - `hostnames-only`: no cloud access. Do `references/openssl-tests.md` only.
    - `gcp`, `aws` or `gcp+aws`: do the provider files for each provider in scope.
+   - Azure and Cloudflare: do `references/azure.md` or `references/cloudflare.md`.
+     These two files are docs only. Nothing in them is measured. Write that in
+     the report.
 7. If a provider is not in scope, do not write rows for it. Name it in the
    "Not checked" part of the report.
 
@@ -146,6 +151,8 @@ from a URL, get each reference file from the same base URL.
 | `references/aws-cloudfront.md` | AWS is in scope and a distribution exists | `aws cloudfront list-distributions --query 'DistributionList.Items[].Id'`. The result `null` or no output also means "no distributions". |
 | `references/aws-apigateway.md` | AWS is in scope and an API or a domain name exists | `aws apigateway get-rest-apis --region REGION`, `aws apigatewayv2 get-apis --region REGION`, `aws apigateway get-domain-names --region REGION` |
 | `references/aws-lambda.md` | AWS is in scope and a Lambda function exists | `aws lambda list-functions --region REGION --query 'Functions[].FunctionName'` |
+| `references/azure.md` | The user names an Azure service: Front Door, Application Gateway, API Management, App Service, Container Apps or Load Balancer. UNVERIFIED, docs only. | `az account show --query id --output tsv` |
+| `references/cloudflare.md` | The user names Cloudflare: the proxy, the origin connection, Workers, Tunnel or Spectrum. UNVERIFIED, docs only. | none; the user names it, or the hostname resolves to Cloudflare |
 | `references/egress.md` | A Cloud Run service or job exists, a Lambda function exists, or the user names a workload that calls an HTTPS endpoint | The commands of the two lines for Cloud Run and Lambda |
 | `references/proxies.md` | The user runs nginx, HAProxy, Caddy, Envoy or Traefik on a VM, in Kubernetes or as an origin | none; the user names the proxy |
 | `references/kubernetes.md` | The user runs a Kubernetes ingress controller or a service mesh: ingress-nginx, Envoy Gateway, Istio (gateway, sidecar, ambient), Traefik as ingress, or Linkerd | none; the user names the data plane, or `kubectl get pods -A` shows it (with the permission of the user) |

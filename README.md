@@ -214,6 +214,8 @@ skills/pq-tls-audit/
     aws-cloudfront.md           AWS CloudFront
     aws-apigateway.md           AWS API Gateway
     aws-lambda.md               AWS Lambda function URLs and functions
+    azure.md                    Azure services, from documentation only (UNVERIFIED)
+    cloudflare.md               Cloudflare services, from documentation only (UNVERIFIED)
     egress.md                   outgoing TLS of workloads
     evidence.md                 dated provider statements and measurements
     report.md                   the report format
