@@ -10,7 +10,7 @@ the findings by priority, then by trap ID, then by entry point name. Write
 
 - Skill version: 1.4.2
 - Date (UTC): YYYY-MM-DD
-- Mode: hostnames-only | gcp | aws | gcp+aws
+- Mode: hostnames-only | <provider names with `+` between them>
 - Scope: <projects, account, Regions, hostnames>
 - OpenSSL: <version line> | not available
 
@@ -46,12 +46,28 @@ the findings by priority, then by trap ID, then by entry point name. Write
 - <what you did not see, and why>
 ```
 
+Rules for the `Mode` line:
+
+1. Write `hostnames-only` if you had no cloud access and read no
+   configuration.
+2. If not, write one name for each source that you read, in this order, with
+   `+` between the names: `gcp`, `aws`, `azure`, `cloudflare`, `kubernetes`,
+   `proxies`. Examples: `gcp`, `gcp+aws`, `azure`, `aws+cloudflare`,
+   `kubernetes`.
+3. `azure` and `cloudflare` mean that you ran the inventory commands of that
+   file. `kubernetes` and `proxies` mean that you read cluster objects or a
+   proxy configuration. A test of a hostname alone does not change the mode.
+
 Rules for the cells:
 
 1. `Evidence` for `measured`: the test letter and the exact output line, for
    example ``B: Negotiated TLS1.3 group: X25519MLKEM768``. If test A2 decided
    the status, write the group that completed, for example
-   ``A2: Negotiated TLS1.3 group: MLKEM1024``.
+   ``A2: Negotiated TLS1.3 group: MLKEM1024``. For a handshake record
+   that is not one of the tests A to D, start with `log:` (a log or a trace
+   of the server, or a log of the provider) or with `capture:` (a packet
+   capture). Then write the line that shows the group, for example
+   ``log: OriginTLSKeyExchangeGroup=X25519MLKEM768``.
 2. `Evidence` for `config`: the field and its value, for example
    `SslPolicy=ELBSecurityPolicy-2016-08`.
 3. `Evidence` for `docs`: the statement ID from `evidence.md`, for example `D4`.
@@ -84,17 +100,29 @@ Rules for "Not checked". Always write these lines when they are true:
    checked. A `PQ` result in hop 1 says nothing about the hops behind it."
 3. Each Region, project or account that you did not scan.
 4. Each `UNKNOWN` hop, with the test that would decide it.
-5. If you used `azure.md` or `cloudflare.md`: "Azure: docs only. Cloudflare:
-   docs only. The author measured neither. Each `docs` status needs a test of
-   the endpoint." Name only the provider that you used.
-6. Always: "This skill does not cover: HTTP/3 (QUIC), managed databases and
-   caches, VPN and interconnect links, Cognito domains, App Runner, Global
-   Accelerator, Gateway Load Balancers, VPC Lattice, AppSync, Cloud Run
-   domain mappings, Cloud Run functions URLs, App Engine URLs, Apigee, GCP
-   API Gateway, Media CDN, Cloud Service Mesh, the Azure and Cloudflare services that `azure.md` and `cloudflare.md` do not name, the storage endpoints of S3
-   and Cloud Storage, the TLS libraries of workloads other than Cloud Run
-   and Lambda, and TLS pass-through routes."
-7. Always, as the last line: "This report contains account IDs and hostnames.
+5. If a row has a status from `azure.md` or `cloudflare.md` with the
+   evidence type `docs`, or with the words "from docs": one line for each
+   such provider. "Azure: docs only. The author of the skill did not measure
+   it. Each `docs` status needs a test of the endpoint." For Cloudflare,
+   start the line with "Cloudflare: docs only." Do not write this line for a
+   provider whose rows are all `measured`.
+6. If you tested a hostname with `openssl-tests.md`: "Each test reached one
+   address of the hostname. If a hostname has more than one address, the
+   other addresses were not tested." This line is a limit of the method.
+   Write it in these words. Do not write that a hostname has one address or
+   more than one address, and do not write the word "resolved", unless you
+   ran a DNS lookup and read its result.
+7. Always: "This skill does not cover: HTTP/3 (QUIC), UDP and QUIC
+   listeners, managed databases and caches, VPN and interconnect links,
+   Cognito domains, App Runner, Global Accelerator, Gateway Load Balancers,
+   VPC Lattice, AppSync, Cloud Run domain mappings, Cloud Run functions
+   URLs, App Engine URLs, Apigee, GCP API Gateway, Media CDN, Cloud Service
+   Mesh, the Azure and Cloudflare services that `azure.md` and
+   `cloudflare.md` do not name, the storage endpoints of S3 and Cloud
+   Storage, and the TLS code of applications other than Cloud Run
+   containers, Lambda functions and the proxies and meshes of `proxies.md`
+   and `kubernetes.md`."
+8. Always, as the last line: "This report contains account IDs and hostnames.
    Remove them before you share it."
 
 ## Priority

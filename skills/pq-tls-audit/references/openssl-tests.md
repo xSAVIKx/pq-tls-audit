@@ -169,16 +169,30 @@ In a mode with cloud access, also find the owner of each endpoint.
 In `hostnames-only` mode, do not find the owner and do not write `edge-backend`
 rows.
 
+The tests reach one address of a hostname. A hostname can have more than one
+address, and the addresses can have different TLS settings. Write a line
+about this in "Not checked" only as `report.md` says: as a limit, not as a
+result of a DNS lookup that you did not run.
+
 ## Traps from the tests
 
 | Trap ID | Condition | Priority |
 | --- | --- | --- |
-| `EDGE-NOT-YOURS` | The tested endpoint belongs to a third party. The change: find the origin of that third party and do the audit of it. | P1 |
+| `EDGE-NOT-YOURS` | The tested endpoint belongs to a third party. The change: find the origin of that third party and do the audit of it. | P1 if a row of that endpoint or of its origin is `CLASSICAL` or `NO-TLS`, P3 if not |
 | `TLS12-ACCEPTED` | The endpoint accepts a TLS version older than 1.3. | P3 |
 | `CERT-CLASSICAL` | The certificate uses RSA or ECDSA. | P3 |
+
+`EDGE-NOT-YOURS` is P1 only when the report has a `CLASSICAL` or `NO-TLS`
+row for the endpoint or for the hop to its origin (`report.md`, priority
+P1). If each of those rows is `PQ` or `UNKNOWN`, the trap is for information
+and the line is P3.
 
 `CERT-CLASSICAL` is for information. Public certificate authorities do not
 issue ML-DSA certificates for websites at the check date (2026-12-04), so
 there is no change to make. Put the trap in the `Traps` cell of each row where
 it is true. In "What to change", write one line for it with the entry point
 "all endpoints".
+
+## Evidence
+
+This file uses D46 and D50 of `evidence.md`.

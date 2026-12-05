@@ -1,7 +1,9 @@
 # pq-tls-audit
 
 An agent skill that audits post-quantum TLS on GCP and AWS, hop by hop. It
-uses read-only commands. It prints a report. It changes nothing.
+uses read-only commands. It prints a report. It changes nothing. It also has
+rules from documentation for Azure and Cloudflare, and measured results for
+five reverse proxies and five Kubernetes data planes.
 
 A public "is my site quantum-safe" check does one TLS handshake with your
 edge. This skill also looks at the hops behind the edge:
@@ -39,6 +41,15 @@ Covered entry points:
   names, Lambda function URLs.
 - Workload egress: the outgoing TLS of Cloud Run containers and Lambda
   functions, from the TLS library and its configuration.
+- GCP, more types: regional and internal Application Load Balancers, backend
+  buckets, GKE Gateway.
+- Azure and Cloudflare, from documentation only. The author measured nothing
+  there. Azure: Front Door, Application Gateway, API Management, App Service,
+  Container Apps, Load Balancer. Cloudflare: the proxy, the origin
+  connection, Workers, Tunnel, Spectrum.
+- Reverse proxies and Kubernetes, from lab measurements of fixed versions:
+  nginx, HAProxy, Caddy, Envoy, Traefik, ingress-nginx, Envoy Gateway, Istio,
+  Linkerd.
 
 ## What it does not do
 
@@ -47,12 +58,17 @@ Covered entry points:
 - It does not see service-to-service TLS from the cloud API. It tests only the
   pairs that you name and that it can reach. For Cloud Run and Lambda it
   reads what the workload can offer, not which endpoints the workload calls.
-- It does not cover managed databases and caches, VPN and interconnect links,
-  Cognito domains, App Runner, Global Accelerator, Gateway Load Balancers,
-  VPC Lattice, AppSync, Cloud Run domain mappings, Cloud Run functions URLs,
-  App Engine URLs, Apigee, GCP API Gateway, Media CDN, Cloud Service Mesh,
-  the storage endpoints of S3 and Cloud Storage, the TLS libraries of
-  workloads other than Cloud Run and Lambda, and TLS pass-through routes.
+- It does not cover UDP and QUIC listeners, managed databases and caches, VPN
+  and interconnect links, Cognito domains, App Runner, Global Accelerator,
+  Gateway Load Balancers, VPC Lattice, AppSync, Cloud Run domain mappings,
+  Cloud Run functions URLs, App Engine URLs, Apigee, GCP API Gateway, Media
+  CDN, Cloud Service Mesh, the Azure and Cloudflare services that `azure.md`
+  and `cloudflare.md` do not name, the storage endpoints of S3 and Cloud
+  Storage, and the TLS code of applications other than Cloud Run containers,
+  Lambda functions and the proxies and meshes of `proxies.md` and
+  `kubernetes.md`.
+- Each test reaches one address of a hostname. It does not test each address
+  of a hostname that has more than one.
 - The rules have dates. `references/evidence.md` gives the date of each
   statement. Providers change their defaults.
 
@@ -71,7 +87,10 @@ resource names and hostnames. Remove them before you share the report.
 `host` or `getent hosts` if `dig` is not installed. The `openssl` of macOS is
 LibreSSL and is not sufficient. `docker` is optional: with your permission,
 the agent starts a local container with no network to read the OpenSSL
-version and configuration of an image.
+version and configuration of an image. Azure needs `az`. The Cloudflare API
+calls need `curl` (8.3.0 or later keeps the token out of the process list)
+and `jq`. `kubectl` and `wrangler` are optional, and the agent runs
+`kubectl get` only with your permission.
 
 **Optional: set up tools.** The scripts in `scripts/setup/` help you to get the
 tools. They are optional. The skill does not need them.
@@ -84,10 +103,14 @@ scripts/selftest.sh                        # check the OpenSSL tests and their p
 ```
 
 `install-tools.sh` knows apt, apk, dnf and Homebrew. If you are not root, it
-prints the commands and stops. Add `--yes` to run them with `sudo`. It never
-replaces the OpenSSL of the system. If the OS package is older than 3.5, for
-example on Debian 12, it builds a local container image with OpenSSL 3.5 and
-prints a shell function that uses it. It installs `gcloud` and `aws` only with
+prints the commands and runs no package command. Add `--yes` to run them with
+`sudo`. It never replaces the OpenSSL of the system. If the OS package is
+older than 3.5, for example on Debian 12, it builds a local container image
+with OpenSSL 3.5 and writes a wrapper script for it in
+`~/.local/share/pq-tls-audit/bin/openssl`. Give that path to the agent, or
+set `PQ_OPENSSL` to it for the scripts. A shell function is not sufficient,
+because `timeout 30 openssl ...` starts a program from a file. It does not
+install `curl`. It installs `gcloud` and `aws` only with
 `--with-cloud-cli`, and only where an automatic way exists. Otherwise it prints
 the official install guides. `selftest.sh` uses a local `openssl s_server` and
 a few public hosts. Use `--offline` to skip the public hosts.
@@ -101,9 +124,21 @@ claude --allowedTools "Bash(gcloud:*)" "Bash(aws:*)" "Bash(openssl:*)" \
   "Bash(host:*)" "Bash(getent:*)" "Read"
 ```
 
-An allowlist entry for `gcloud` or `aws` also permits commands that write.
-This is one more reason to use read-only credentials. Add `"Bash(docker:*)"`
-only if you want the image checks.
+Add these entries only when you need them:
+
+| Entry | When |
+| --- | --- |
+| `"Write"` | You want the report in a file, for example `./report.md`. Without it, the agent prints the report and cannot write the file. |
+| `"Bash(az:*)"` | Azure |
+| `"Bash(curl:*)"` | The Cloudflare API calls |
+| `"Bash(wrangler:*)"` | Cloudflare Workers and tunnels, without an API token |
+| `"Bash(kubectl:*)"` | GKE Gateway objects and `kubernetes.md` |
+| `"Bash(docker:*)"` | The image checks, and OpenSSL in a container |
+
+An allowlist entry for `gcloud`, `aws`, `az`, `kubectl`, `curl` or `wrangler`
+also permits commands that write. This is one more reason to use read-only
+credentials. `"Write"` lets the agent write files. The skill tells it to
+write only the report file.
 
 **Secrets in the inventory.** Read-only credentials can read some secrets.
 `ReadOnlyAccess` lets the agent read the environment variables of Lambda
@@ -113,7 +148,10 @@ Run services and jobs. The skill gives a `--query` text or a `jq` filter for
 each of these commands. The filter leaves out the environment variables and
 the headers, and reads only the Lambda variable `OPENSSL_CONF`. The filter is
 a rule in a text file, not an access control. Do not keep secrets in plain
-environment variables.
+environment variables. `kubectl get` on a Pod or a Deployment also prints the
+environment variables of the containers. `kubernetes.md` gives a `jq` filter
+for those commands. The Cloudflare API token stays in the environment
+variable `CLOUDFLARE_API_TOKEN`. Use a token that can only read.
 
 ## Install
 
@@ -222,6 +260,7 @@ scripts/
   check-report.sh               checks a report against report.md (python3)
   selftest.sh                   self-test of the OpenSSL tests
   setup/                        optional: check-tools.sh, install-tools.sh, lib.sh
+  lab/                          proxies.sh and kubernetes.sh: rebuild the labs (docker, kind, helm)
 evals/
   scenarios.md                  prompt scenarios for a run from start to end
   fixtures/                     valid and invalid example reports
@@ -238,6 +277,8 @@ skills/pq-tls-audit/
     aws-lambda.md               AWS Lambda function URLs and functions
     azure.md                    Azure services, from documentation only (UNVERIFIED)
     cloudflare.md               Cloudflare services, from documentation only (UNVERIFIED)
+    proxies.md                  nginx, HAProxy, Caddy, Envoy, Traefik: lab results
+    kubernetes.md               ingress controllers and service meshes: lab results
     egress.md                   outgoing TLS of workloads
     evidence.md                 dated provider statements and measurements
     report.md                   the report format

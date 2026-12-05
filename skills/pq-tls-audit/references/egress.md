@@ -68,7 +68,9 @@ point.
 
 1. You have a handshake record of the call that shows the group, for example
    a server log of the destination or a test that the user ran in the
-   workload: use it. Evidence type `measured`.
+   workload: use it. Evidence type `measured`. The `Evidence` cell starts
+   with `log:` for a log or a trace, or with `capture:` for a packet
+   capture, and then has the line that shows the group (`report.md`).
 2. The workload is a Lambda function: use the Lambda lines of
    `aws-lambda.md`.
 3. The application does not use the OpenSSL of the image. Go, Java and Rust
@@ -94,10 +96,13 @@ Rows for Cloud Run. Always write them. Do not replace them with a line in
 
 1. Make one group for each different image. Put the services and the jobs
    that use the image in the group.
-2. Write one hop 3 row for each group. The `From` cell has the image and the
-   names of the services and jobs. The `To` cell is "outbound HTTPS", or the
-   endpoint that the user names.
-3. Sort the rows by the image name.
+2. Write one hop 3 row for each group. The `From` cell has this form:
+   ``Cloud Run image `IMAGE`: service NAME, job NAME``. Start with the words
+   "Cloud Run image". Put the image name in backticks, and put no other text
+   in backticks. The `To` cell is "outbound HTTPS", or the endpoint that the
+   user names.
+3. Sort the rows by the image name. With the form of rule 2, this is also the
+   order of the `From` cell.
 4. Also write one line in "Not checked" for all the `UNKNOWN` rows together:
    "Workload egress: N images have the status `UNKNOWN`. A handshake record
    of each workload decides."
