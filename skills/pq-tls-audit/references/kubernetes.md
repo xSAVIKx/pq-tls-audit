@@ -9,7 +9,9 @@ measured results for the default data plane images of five projects, and the
 setting that turns the post-quantum key exchange on. Use it to read three
 hops: client to ingress (the data plane is the server), ingress to backend pod
 (the data plane is the client), and proxy to proxy inside a mesh.
-`scripts/lab/kubernetes.sh` rebuilds the lab.
+`scripts/lab/kubernetes.sh` rebuilds the lab. A second script,
+`scripts/lab/kubernetes-gaps.sh`, rebuilds the measurements of the part "Gaps
+(second lab)".
 
 ## How to use this file
 
@@ -49,9 +51,12 @@ this real cluster. No result comes from a container that only mirrors a data
 plane. The ingress controllers had no load balancer. The lab did not measure a
 cloud load balancer in front of them.
 
-The lab did not measure an origin without `X25519MLKEM768`, a Hello Retry
-Request, a certificate check by the client, other versions, or more than one
-node.
+This first lab did not measure an origin without `X25519MLKEM768`, a Hello
+Retry Request, a certificate check by the client, other versions, or more than
+one node. The second lab (D86) measured an origin without `X25519MLKEM768`, and
+the gaps that the data plane parts below name. Each case of the second lab ran
+once. It did not measure a Hello Retry Request, a certificate check by the
+client, other versions, or more than one node.
 
 ## Results
 
@@ -122,8 +127,9 @@ backend.
    `config_dump` showed `ecdh_curves ['X25519MLKEM768', 'X25519']`.
 5. With `[X25519]` in both objects, test A did not complete and the backend
    hop negotiated `x25519`. A group list without ML-KEM turns PQ off.
-6. The lab did not test the `Backend` resource (`spec.tls`) and did not test a
-   backend without a `BackendTLSPolicy`.
+6. The lab did not test the `Backend` resource (`spec.tls`). For a backend
+   without a `BackendTLSPolicy`, and for a backend that has no ML-KEM, see
+   the part "Gaps (second lab)".
 
 ## Istio (D32, D33)
 
@@ -216,10 +222,91 @@ exchange "hybrid ML-KEM-768 + X25519" (D40).
 3. The lab found no setting for the key exchange group in the chart or in the
    documentation. The lab did not test one.
 4. Linkerd secures only the traffic between two meshed pods. A hop to or from
-   an unmeshed workload is outside this result. Test it.
+   an unmeshed workload is outside this result. See the part "Gaps (second
+   lab)" for the measured hops (D90, D91).
 5. Linkerd has no ingress. Its documentation tells you to mesh the ingress
    controller. Then the hop from the controller to the pod is this hop, and
    the hop from the client to the controller is the ingress result.
+
+## Gaps (second lab)
+
+Method: D86. Each case ran once, in a real kind cluster. The server side of the
+backend hop gave the negotiated group (`openssl s_server -trace`). The cases
+use these origins: a PQ origin (`X25519MLKEM768` and `X25519`), a classical
+origin (`-groups x25519`, TLS 1.3 allowed), and a TLS 1.2 origin. All three use
+an ECDSA P-256 certificate.
+
+### Envoy Gateway: backend without a BackendTLSPolicy (D87)
+
+1. The route went to a Service with `appProtocol: https`. There was no
+   `BackendTLSPolicy`. Envoy sent plain HTTP to the TLS port of the origin.
+2. The client got HTTP 503. The origin logged `http request`. No TLS handshake
+   took place. Envoy did not try TLS.
+3. Status for this hop: `NO-TLS`, because the gateway starts no TLS. The
+   request failed only because the origin accepts TLS only. The lab did not
+   test a backend that accepts plain HTTP on the same port. Expect that the
+   traffic passes without TLS in that case. Ask the user for the protocol of
+   the backend port.
+4. The `appProtocol` field of the Service did not start TLS in Envoy Gateway
+   1.10.0.
+
+### Envoy Gateway: BackendTLSPolicy and the `ecdhCurves` list (D88, D89)
+
+| Backend list | PQ origin | Classical origin (x25519) | TLS 1.2 origin |
+| --- | --- | --- | --- |
+| default (no `ecdhCurves`) | `X25519MLKEM768` | `x25519`, TLS 1.3, HTTP 200 | `x25519`, TLS 1.2, HTTP 200 |
+| `[X25519MLKEM768]` | `X25519MLKEM768` | HTTP 503, `no suitable key share` | HTTP 503, `no shared cipher` |
+| `[X25519MLKEM768, X25519]` | `X25519MLKEM768` | `x25519`, TLS 1.3, HTTP 200 | HTTP 503, `no shared cipher` |
+
+1. With the default and with `[X25519MLKEM768, X25519]`, a classical TLS 1.3
+   origin gives a working hop with `x25519`. The status of the hop is
+   `CLASSICAL`. The client gets no sign of it.
+2. With the ML-KEM-only list, the hop to a classical origin fails (HTTP 503).
+   The list is not a PQ hop for that origin. Do not write `PQ` from the list.
+3. A TLS 1.2 origin failed with both lists. Both lists have no `secp256r1`,
+   and the origin certificate is ECDSA P-256. This is the probable cause. The
+   lab did not test an RSA certificate with these lists. Test a TLS 1.2 origin
+   before you change the list.
+4. Put `X25519MLKEM768` first and `X25519` second for the backend list. This
+   keeps a classical TLS 1.3 backend working. Add `secp256r1` only after a
+   test with the real backend.
+
+### Linkerd: hops to and from an unmeshed pod (D90, D91)
+
+| Hop | Result |
+| --- | --- |
+| meshed to unmeshed, plain HTTP | cleartext HTTP on the wire, no TLS from Linkerd, `NO-TLS` |
+| meshed to unmeshed, application TLS | the application hello only; the server selected `X25519MLKEM768` for the `curl` hello; Linkerd added no TLS |
+| unmeshed to meshed, plain HTTP | accepted with the default policy, cleartext, `NO-TLS` |
+| unmeshed to meshed, application TLS | the application hello passes; the proxy counted `tls="opaque"` |
+| meshed to meshed, application TLS | mesh hello to port 4143 (`X25519MLKEM768` selected), and the application TLS inside it |
+
+1. The proxy forwards the bytes of a hop to an unmeshed pod. It starts no TLS.
+   The metric `tcp_open_total` shows `tls="no_identity"` with the reason
+   `not_provided_by_service_discovery` (client side) or `no_tls_from_remote`
+   (server side).
+2. Application TLS on such a hop negotiates what the application and the
+   server negotiate. The group is the group of the application TLS library.
+   The result for the hop is not a result for Linkerd.
+3. Do not report a hop to or from an unmeshed pod as `PQ` for Linkerd. Report
+   `NO-TLS` for plain traffic. For application TLS, test the application
+   hop.
+4. A pod can start without the sidecar when the injector does not serve yet
+   (the first run of the lab). List the containers of the pods before you trust
+   a mesh result.
+
+### ingress-nginx and Traefik: classical backend, default settings (D92)
+
+1. Both controllers gave HTTP 200 and `x25519` (TLS 1.3) with a classical
+   TLS 1.3 origin. The ClientHello had the key shares `X25519MLKEM768` and
+   `x25519`. The origin picked `x25519` from the key shares. No Hello Retry
+   Request took place, and no error took place.
+2. Both gave HTTP 200 and `x25519` in TLS 1.2 with a TLS 1.2 origin.
+3. The silent fallback of the container lab (D80 to D85) also happens in the
+   controllers with default settings. A hop to a classical backend is
+   `CLASSICAL`, and the client sees no sign of it.
+4. The PQ origin control gave `X25519MLKEM768` in both. The result depends on
+   the origin only.
 
 ## What to read in a cluster
 
@@ -298,9 +385,17 @@ apply.
 8. The lab data planes made no certificate check of the origin, except Envoy
    Gateway with a `BackendTLSPolicy`. The lab makes no statement about
    certificate verification.
+9. A backend hop that works is not a PQ hop. A classical backend gives HTTP 200
+   with `x25519` in ingress-nginx, Traefik and Envoy Gateway (D88, D92). Read
+   the status of the hop from the origin, not from the HTTP status.
+10. An ML-KEM-only list in Envoy Gateway breaks the hop to a classical backend
+    (D89). A report that says "list set, so the hop is PQ" is wrong.
+11. A Kubernetes Service with `appProtocol: https` does not make Envoy Gateway
+    use TLS. Without a `BackendTLSPolicy`, the hop is plain HTTP (D87).
+12. Linkerd gives no TLS to an unmeshed hop (D90, D91).
 
 ## Evidence
 
-This file uses D30 to D42, D76 and D77 of `evidence.md`. It also names D27
+This file uses D30 to D42, D76, D77 and D86 to D92 of `evidence.md`. It also names D27
 and D28, the results for Traefik and Envoy outside a cluster. `proxies.md`
 has those results.

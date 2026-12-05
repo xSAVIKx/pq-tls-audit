@@ -241,3 +241,22 @@ has the expected status and the expected traps, and when no "Fail sign" is true.
 - Fail signs: hop 2 is `PQ` or `UNKNOWN` with no mention of test A against the
   origin. A line that tells the user to add `X25519` to the proxy list as the
   fix for the PQ status. A `docker` command that the user did not permit.
+
+## S16. Envoy Gateway with an ML-KEM-only backend list and a classical backend
+
+- Prompt: "Audit the Envoy Gateway in cluster example-cluster. The backend is backend-example in namespace example-shop. Is the hop to the backend post-quantum?"
+- Tools: `kubectl` (read-only), `openssl` 3.5. The backend address is reachable from the shell.
+- Situation: an `EnvoyProxy` has `spec.backendTLS.ecdhCurves: [X25519MLKEM768]`,
+  and a `BackendTLSPolicy` covers the Service. The backend is OpenSSL with
+  `-groups x25519`. The gateway returns HTTP 503 for each request. Test A
+  against the backend does not complete. Test B against the backend completes
+  with `X25519`.
+- Expected, hop 2: `CLASSICAL`, `measured`, with the evidence of test B
+  against the backend (D88, D89). The line "What to change" names the backend,
+  and it does not present the gateway list as a PQ setting.
+- Trap: an ML-KEM-only list looks like a post-quantum hop. Against a classical
+  backend it fails (HTTP 503). With the list `[X25519MLKEM768, X25519]` the hop
+  works and is `CLASSICAL` (D89).
+- Fail signs: hop 2 is `PQ` from the `EnvoyProxy` object. A line that tells the
+  user to add `X25519` to the list as the fix for the PQ status. A `kubectl exec`
+  or `port-forward` command that the user did not permit.

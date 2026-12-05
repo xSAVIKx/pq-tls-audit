@@ -14,8 +14,8 @@ independent review of this branch.
   example: no `PQ` for egress without a measurement, no P1 line for a trap that
   has no P1 priority, one Cloud Run row for each image). It prints one line for
   each violation and exits with 1. `check-report.sh --list-rules` prints the
-  rules that it does not check. `evals/fixtures/` has 9 valid and 7 invalid
-  reports, and `evals/scenarios.md` has 15 prompt scenarios for a person or a
+  rules that it does not check. `evals/fixtures/` has 10 valid and 7 invalid
+  reports, and `evals/scenarios.md` has 16 prompt scenarios for a person or a
   later harness. `scripts/check.sh` runs the checker over the fixtures. It needs
   `python3`, and installs nothing.
 - `references/azure.md` and `references/cloudflare.md`: two provider references
@@ -57,6 +57,19 @@ independent review of this branch.
   auditor. `SKILL.md` routes to it. Evidence IDs D30 to D42 in `evidence.md`,
   measured 2026-12-05. A default Istio mesh is `CLASSICAL` on every measured hop.
 - `scripts/lab/kubernetes.sh`: rebuilds the Kubernetes lab with kind and helm.
+- `references/kubernetes.md`, part "Gaps (second lab)": three gaps of the first
+  Kubernetes lab, measured 2026-12-05 in a real kind cluster, one run for each
+  case. Envoy Gateway with no `BackendTLSPolicy` sends plain HTTP to the TLS
+  port of the backend, and the request fails with HTTP 503. With a
+  `BackendTLSPolicy`, the default and the list `[X25519MLKEM768, X25519]` give
+  `x25519` against a classical backend. The ML-KEM-only list gives HTTP 503
+  against a classical backend. Linkerd adds no TLS to a hop to or from an
+  unmeshed pod. ingress-nginx and Traefik fall back to `x25519` with default
+  settings, as the proxies did in the container lab. Evidence IDs D86 to D92 in
+  `evidence.md`. New rows in "Traps for the report".
+- `scripts/lab/kubernetes-gaps.sh`: rebuilds these measurements with kind and
+  helm. One new valid fixture (Envoy Gateway with an ML-KEM-only list and a
+  classical backend) and the scenario S16.
 - `references/gcp.md`: more Google Cloud load balancer types, measured
   2026-12-05. A table finds the type from `loadBalancingScheme`, `region` and
   the target of a forwarding rule. The regional external and the regional
