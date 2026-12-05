@@ -12,13 +12,21 @@ tests.
    contains `X25519MLKEM768`. LibreSSL does not qualify. The `openssl` of macOS
    is LibreSSL.
 4. If the check fails, look for a second binary. On macOS with Homebrew, try
-   `"$(brew --prefix openssl@3)/bin/openssl" version`.
+   `/opt/homebrew/opt/openssl@3/bin/openssl version`, then
+   `/usr/local/opt/openssl@3/bin/openssl version`. If one of them qualifies,
+   use that full path in place of `openssl` in each test.
 5. If no binary qualifies and Docker is available, ask the user for permission
    to run the tests in a container. With permission, use this form:
 
    ```sh
    docker run --rm alpine:3.22 sh -c 'apk add -q openssl && openssl version'
    ```
+
+   This is one `docker run` command, and rule 1 of `SKILL.md` permits it with
+   the permission of the user. The `&&` is in the shell of the container,
+   not in your shell call. The container uses the network to install the
+   package. For a test, put the test command in place of `openssl version`.
+   The session must permit `docker`.
 
 6. If no OpenSSL 3.5 is available, do not run tests A, A2 and B.
    Run tests C and D with the OpenSSL that you have. Decide the `client-edge`
@@ -127,6 +135,11 @@ Limits of the test:
 2. A load balancer that is less than 5 minutes old can give a wrong result.
    A change of a TLS policy can need 2 minutes to apply. If the resource is
    new, or the result is not the same as the configuration, test again later.
+3. The tests send no client certificate. An endpoint that requires one
+   (mutual TLS) can stop the handshake. That case was not measured. If no
+   test completes and the configuration of the endpoint shows mutual TLS,
+   decide the status with the `config` and `docs` rules of the provider file.
+   Add the note "mutual TLS: the test has no client certificate".
 
 In a mode with cloud access, also find the owner of each endpoint.
 
@@ -140,7 +153,9 @@ In a mode with cloud access, also find the owner of each endpoint.
    They are not third parties: a `run.app` hostname, a hostname that resolves
    to `ghs.googlehosted.com`, an `execute-api.REGION.amazonaws.com` hostname
    and a `lambda-url.REGION.on.aws` hostname. The user cannot change the TLS
-   setting of a `run.app` endpoint or of a Lambda function URL.
+   setting of a `run.app` endpoint or of a Lambda function URL. If such a
+   hostname is not in the inventory, add the note "not in the inventory; it
+   can belong to a different project or account".
 4. If the endpoint belongs to a third party, for example a CDN that is not in
    the audited account, add the trap `EDGE-NOT-YOURS`. The test describes that
    third party.

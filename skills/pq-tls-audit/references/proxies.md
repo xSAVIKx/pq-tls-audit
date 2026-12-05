@@ -28,7 +28,7 @@ local containers. `scripts/lab/proxies.sh` rebuilds it.
 
 ## What was measured
 
-Method (D27). The host sent tests A, A2, B and C of `openssl-tests.md` to a
+Method (D29). The host sent tests A, A2, B and C of `openssl-tests.md` to a
 port that the container published on `127.0.0.1`. The host used OpenSSL
 3.5.10. The origin was `openssl s_server -www -trace -groups
 X25519MLKEM768:X25519` in a container with OpenSSL 3.5.9, on the same docker
@@ -58,13 +58,13 @@ upstream role, "offered" is the `key_share` list of the ClientHello.
 | Traefik 3.8.0 | `traefik:v3`, Go 1.27.4 | `X25519MLKEM768` | `X25519MLKEM768` | offered `X25519MLKEM768`, `x25519`; negotiated `X25519MLKEM768` | no setting found (see below) |
 | Envoy 1.40.2 | `envoyproxy/envoy:v1.40-latest`, BoringSSL | `X25519MLKEM768` | `X25519MLKEM768` | TLS 1.2, offered `x25519`, `secp256r1`; shared group `x25519` (see below) | TLS 1.3, offered `X25519MLKEM768`, `x25519`; negotiated `X25519MLKEM768` |
 
-The image digests are in D22 to D26.
+The image digests are in D24 to D28.
 
 The default server result is the same for all proxies: tests A and B
 completed with `X25519MLKEM768`, and test C completed with TLS 1.2 and
 `X25519`. Tests A2 differed (see each proxy).
 
-## nginx (D22)
+## nginx (D24)
 
 Images: `nginx:stable` (nginx 1.30.8) and `nginx:alpine` (nginx 1.31.10).
 `nginx -V` of `nginx:stable` says "built with OpenSSL 3.5.7" and "running
@@ -90,7 +90,7 @@ group list comes from the OpenSSL that nginx loads at run time.
 5. nginx does not check the certificate of the origin unless `proxy_ssl_verify
    on;` is set. The lab did not set it.
 
-## HAProxy (D23)
+## HAProxy (D25)
 
 Images: `haproxy:lts` (Debian) and `haproxy:lts-alpine`. Both are HAProxy
 3.4.9, built with and running on OpenSSL 3.5.9. The two images gave the same
@@ -110,7 +110,7 @@ results.
    keyword `curves` worked on both `bind` and `server` lines in this version.
    The lab did not test `ssl-default-bind-curves` or `ssl-default-server-curves`.
 
-## Caddy (D24)
+## Caddy (D26)
 
 Image: `caddy:2`, Caddy 2.11.9, built with Go 1.27.3. Go has its own TLS code.
 
@@ -133,7 +133,7 @@ Image: `caddy:2`, Caddy 2.11.9, built with Go 1.27.3. Go has its own TLS code.
    still negotiated `X25519MLKEM768` in test A. The server of Caddy has its
    own curve list, and the variable did not change it.
 
-## Traefik (D25)
+## Traefik (D27)
 
 Image: `traefik:v3`, Traefik 3.8.0, built with Go 1.27.4.
 
@@ -154,7 +154,7 @@ Image: `traefik:v3`, Traefik 3.8.0, built with Go 1.27.4.
    is the variable `GODEBUG=tlsmlkem=0`. With it, the upstream ClientHello
    offered no ML-KEM group, and test A of the server did not complete.
 
-## Envoy (D26)
+## Envoy (D28)
 
 Image: `envoyproxy/envoy:v1.40-latest`, Envoy 1.40.2, BoringSSL (the version
 string of BoringSSL is not in the output of `--version`).
@@ -194,11 +194,11 @@ These are not trap IDs of a provider file. Write them in the `Notes` or
    The lab measured this for `X25519` only on every proxy that has a setting.
 3. A proxy in front of a managed load balancer is a second hop. Test each hop
    (see `openssl-tests.md`).
-4. Envoy upstream with the default TLS version is `CLASSICAL` (D26).
+4. Envoy upstream with the default TLS version is `CLASSICAL` (D28).
 5. The proxy reaches the origin with no certificate check in the lab. The lab
    makes no statement about certificate verification.
 
 ## Evidence
 
-This file uses D22 to D27 of `evidence.md`. `egress.md` and D16 describe the
+This file uses D24 to D29 of `evidence.md`. `egress.md` and D16 describe the
 TLS library of a workload.

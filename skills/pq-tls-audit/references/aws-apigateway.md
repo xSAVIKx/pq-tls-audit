@@ -19,11 +19,13 @@ Run each command with `--output json` in each Region in scope.
    for each REST API. Read `type`, `uri` and `connectionType` of each
    `methodIntegration`.
 8. `aws apigatewayv2 get-integrations --api-id ID --region REGION`, for each
-   HTTP API. Read `IntegrationType`, `IntegrationUri` and `ConnectionType`.
+   HTTP API and each WebSocket API. Read `IntegrationType`, `IntegrationUri`,
+   `ConnectionType` and `TlsConfig`.
 9. `aws apigateway get-stages --rest-api-id ID --region REGION --query 'item[].{stage:stageName,log:accessLogSettings.format}'`,
    for each REST API. An API with no stage serves no traffic. Use the
    `--query` text as it is. It leaves out the stage variables.
-   `aws apigateway get-stage` reads one stage. Use the same rule for it.
+   `aws apigateway get-stage` reads one stage. Its output has no `item`
+   list. For it, use `--query '{stage:stageName,log:accessLogSettings.format}'`.
 
 Build the entry points:
 
@@ -72,8 +74,10 @@ Build the entry points:
    the note "for clients that offer a hybrid ML-KEM group with TLS 1.3". A
    Regional or private endpoint with another policy is `CLASSICAL`, evidence
    type `config`. An edge-optimized endpoint is `UNKNOWN`.
-10. A policy without `TLS13_1_3` in its name also accepts TLS 1.2. Add the
-    trap `TLS12-ACCEPTED`. Confirm with test C if you can.
+10. These policies accept TLS 1.3 only: a policy with `TLS13_1_3` in its
+    name, and the edge-optimized policy `SecurityPolicy_TLS13_2025_EDGE`
+    (D6). Each other policy also accepts TLS 1.2. For each other policy, add
+    the trap `TLS12-ACCEPTED`. Confirm with test C if you can.
 
 ## Rules for the `edge-backend` hop
 
@@ -84,17 +88,29 @@ first rule that matches.
    `AWS` or `AWS_PROXY`): API Gateway calls an AWS API in the AWS network.
    Status `UNKNOWN`. Do not add a trap.
 2. The integration is `MOCK`: status `N/A`.
-3. The integration `uri` starts with `http://`: status `NO-TLS`, evidence
-   type `config`.
+3. The integration `uri` starts with `http://` or `ws://`: status `NO-TLS`,
+   evidence type `config`.
 4. REST API with an `https://` integration: status `CLASSICAL`, evidence type
    `docs`, evidence `D6, D10`. The API offers TLS 1.2 as the highest version
    and no `x25519`. Add the trap `AWS-APIGW-EGRESS`.
 5. HTTP API with an `https://` integration: status `CLASSICAL`, evidence type
    `docs`, evidence `D10`. The API offers TLS 1.3 with `x25519` and no ML-KEM
    group. Add the trap `AWS-APIGW-EGRESS`.
-6. For a VPC link integration (`connectionType` `VPC_LINK`), use rule 4 or 5
-   and add the note "measured for an internet integration only".
-7. If you did not read the integrations, write one `UNKNOWN` row for the API.
+6. A VPC link integration (`connectionType` `VPC_LINK`) of a REST API has an
+   `http://` or `https://` URI. Use rule 3 or 4, and add the note "measured
+   for an internet integration only".
+7. A VPC link integration of an HTTP API has no URL. `IntegrationUri` is the
+   ARN of a load balancer listener or of a Cloud Map service (D22). If
+   `TlsConfig` is present, the integration uses HTTPS: status `CLASSICAL`,
+   evidence type `docs`, evidence `D10, D22`, the trap `AWS-APIGW-EGRESS`
+   and the note "measured for an internet integration only". If `TlsConfig`
+   is absent: status `UNKNOWN`. Add the note "a VPC link with no `TlsConfig`;
+   the integration uses HTTPS only with a TLS configuration (D22)".
+8. WebSocket API with an `https://` or `wss://` integration: status
+   `UNKNOWN`. Add the note "not measured for a WebSocket API; a REST API
+   offered TLS 1.2 and an HTTP API offered TLS 1.3, each with no ML-KEM
+   group (D10)".
+9. If you did not read the integrations, write one `UNKNOWN` row for the API.
 
 The security policy of the API or of the domain name does not change the
 outgoing connection. A REST API with a `_PQ_` policy offers the same TLS 1.2
@@ -116,4 +132,4 @@ has `$context.tlsVersion` and `$context.cipherSuite` only (D19).
 
 ## Evidence
 
-This file uses D6, D10, D13 and D19 of `evidence.md`.
+This file uses D6, D10, D13, D19 and D22 of `evidence.md`.

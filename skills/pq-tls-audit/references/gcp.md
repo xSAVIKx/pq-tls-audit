@@ -20,7 +20,12 @@ that in the report.
 10. `gcloud compute network-endpoint-groups list`
 11. `gcloud compute network-endpoint-groups list-network-endpoints NAME --global`,
     for each global internet NEG. Use `--region=REGION` for a regional one.
-12. `gcloud run services list`
+12. `gcloud run services list`, with a pipe into `jq length`
+13. `gcloud run jobs list`, with a pipe into `jq length`
+
+Commands 12 and 13 print the number of services and jobs only. Do not run
+them without the pipe: the full output contains the environment variables of
+the containers. `gcp-cloud-run.md` gives the commands that read the fields.
 
 Read `networkEndpointType` of each NEG: `SERVERLESS`, `INTERNET_FQDN_PORT`,
 `INTERNET_IP_PORT`, or a zonal type. Read `protocol`, `enableCDN` and
@@ -40,8 +45,9 @@ Build one entry point for each forwarding rule.
 GKE Ingress and GKE Gateway create the same resources, so the lists include
 them.
 
-If command 12 returns a service, read `gcp-cloud-run.md`. Each Cloud Run
-service is also an entry point at its `run.app` URL. If a backend service has
+If command 12 or command 13 returns a number that is not `0`, read
+`gcp-cloud-run.md`. Each Cloud Run service is also an entry point at its
+`run.app` URL. If a backend service has
 `enableCDN: true` or a backend bucket has `enableCdn: true`, read
 `gcp-cloud-cdn.md`.
 
@@ -78,6 +84,11 @@ Balancer.
 
 ## Rules for the `edge-backend` hop
 
+If the entry point is a target TCP proxy or a pass-through load balancer, the
+`edge-backend` hop is `N/A` (rule 5 of the `client-edge` rules). Do not use
+the rules below for it. They are for a load balancer that terminates TLS. A
+`TCP` backend service behind a target SSL proxy is `NO-TLS` (rule 4).
+
 Use the first rule that matches. Find the type of the backend before you
 read `protocol`. Do rule 1 before rule 4.
 
@@ -94,9 +105,10 @@ read `protocol`. Do rule 1 before rule 4.
    balancer offers `x25519`, `secp256r1` and `secp384r1` and no ML-KEM group
    to a global `INTERNET_FQDN_PORT` endpoint. It also offers TLS 1.0 to
    TLS 1.3, so the origin decides the version. Add the trap
-   `GCP-INTERNET-NEG`. For an `INTERNET_IP_PORT` endpoint, add the note "the
-   load balancer does not validate the certificate of this origin (D18)". For
-   a regional internet NEG or an `INTERNET_IP_PORT` endpoint, add the note
+   `GCP-INTERNET-NEG`. For an `INTERNET_IP_PORT` endpoint, and for each
+   endpoint of a regional internet NEG, add the note "the load balancer does
+   not validate the certificate of this origin by default (D18)". For a
+   regional internet NEG or an `INTERNET_IP_PORT` endpoint, also add the note
    "measured for a global `INTERNET_FQDN_PORT` endpoint only".
 4. `protocol` is `HTTP`, `TCP` or `H2C`: status `NO-TLS`, evidence type
    `config`. For an instance group or a zonal NEG, add the note "Google
