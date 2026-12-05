@@ -13,9 +13,11 @@ that in the report.
 3. `gcloud compute target-ssl-proxies list`
 4. `gcloud compute target-tcp-proxies list`
 5. `gcloud compute target-http-proxies list`
-6. `gcloud compute url-maps list`
+6. `gcloud compute url-maps list`, with a pipe into
+   `jq 'del(.. | .headerAction?)'`
 7. `gcloud compute ssl-policies list`
-8. `gcloud compute backend-services list`
+8. `gcloud compute backend-services list`, with a pipe into
+   `jq 'map({name, region, loadBalancingScheme, protocol, enableCDN, groups: [.backends[]?.group]})'`
 9. `gcloud compute backend-buckets list`
 10. `gcloud compute network-endpoint-groups list`
 11. `gcloud compute network-endpoint-groups list-network-endpoints NAME --global`,
@@ -27,9 +29,14 @@ Commands 12 and 13 print the number of services and jobs only. Do not run
 them without the pipe: the full output contains the environment variables of
 the containers. `gcp-cloud-run.md` gives the commands that read the fields.
 
+Caution: the full output of commands 6 and 8 can contain custom request
+headers (`headerAction`, `customRequestHeaders`). They can hold secrets. Use
+the `jq` filters as they are. For a `describe` of an instance, do not print
+`metadata`: it can contain a startup script.
+
 Read `networkEndpointType` of each NEG: `SERVERLESS`, `INTERNET_FQDN_PORT`,
 `INTERNET_IP_PORT`, or a zonal type. Read `protocol`, `enableCDN` and
-`backends[].group` of each backend service.
+`groups` (the `backends[].group` values) of each backend service.
 
 Build one entry point for each forwarding rule.
 
@@ -41,6 +48,11 @@ Build one entry point for each forwarding rule.
    load balancer.
 5. An SSL policy can be in a different project. Describe it with its own
    `--project`.
+6. Write no row for a forwarding rule with `IPProtocol` `UDP`, `ESP`, `AH`,
+   `SCTP` or `ICMP`. The tests use TLS over TCP.
+7. If the `target` is not a target proxy and the rule has no
+   `backendService`, for example a Private Service Connect endpoint, write
+   no row. Write the forwarding rule in "Not checked".
 
 GKE Ingress and GKE Gateway create the same resources, so the lists include
 them.
@@ -73,11 +85,14 @@ Balancer.
    versions. Add the trap `TLS12-ACCEPTED`. Confirm with test C if you can.
 5. A target TCP proxy and a pass-through Network Load Balancer do not
    terminate TLS. The backend is the TLS endpoint. Test the hostname with
-   `openssl-tests.md`. The `edge-backend` hop is `N/A`.
+   `openssl-tests.md`. The `edge-backend` hop is `N/A`. If you cannot run
+   the tests, the status is `UNKNOWN`. Rules 1 to 3 and rule 8 do not apply:
+   these load balancers have no SSL policy.
 6. A target HTTP proxy is `NO-TLS`. Do not write a row if its URL map only
    redirects to HTTPS (`defaultUrlRedirect` with `httpsRedirect: true`).
 7. For a public endpoint, the result of `openssl-tests.md` decides the status.
-8. If you cannot run the tests of `openssl-tests.md`, for example for an internal address that your
+8. If you cannot run the tests of `openssl-tests.md` for a target HTTPS
+   proxy or a target SSL proxy, for example for an internal address that your
    shell cannot reach, use rules 1 to 3. For rules 1 and 2 the status is `PQ`,
    evidence type `config`. Add the note "for clients that offer
    `X25519MLKEM768` with TLS 1.3".

@@ -8,8 +8,10 @@ Run each command with `--project=PROJECT_ID --format=json --quiet`.
 
 ## Inventory
 
-1. `gcloud compute backend-services list`. Read `enableCDN`, `cdnPolicy`,
-   `protocol` and `backends[].group`.
+1. `gcloud compute backend-services list`, with the `jq` filter of command 8
+   of `gcp.md`. Read `enableCDN`, `protocol` and `groups`. Do not run the
+   command without the filter: the full output can contain custom request
+   headers.
 2. `gcloud compute backend-buckets list`. Read `enableCdn`.
 3. `gcloud compute network-endpoint-groups list`. Read `networkEndpointType`
    of each NEG that is a backend.

@@ -2,7 +2,44 @@
 
 ## 1.0.0 - 2026-12-05
 
-The first public release. Its content is the same as internal version 1.4.2.
+The first public release. Its content is internal version 1.4.2 with the
+corrections below. They come from a last review before the release. The new
+`--query` texts and `jq` filters were tested on sample data only, not on a
+cloud account.
+
+- Secrets: `gcloud compute backend-services list`, `gcloud compute url-maps
+  list`, `aws apigateway get-resources` and `aws apigatewayv2
+  get-integrations` now have a filter that leaves out custom request headers
+  and request parameters. The Cloud Run filter reads only the annotations
+  that the rules use. Rule 2 of `SKILL.md` tells the agent to filter each
+  other `describe` or `get`.
+- `gcp-cloud-run.md`: the annotations of a job are in
+  `spec.template.metadata.annotations`. The old path gave `null` each time.
+- `gcp.md`: a target TCP proxy or a pass-through load balancer that you
+  cannot test is `UNKNOWN`, not `PQ`. Forwarding rules for UDP and other
+  protocols that are not TCP have no row. A forwarding rule with no target
+  proxy and no backend service goes to "Not checked".
+- `aws-elb.md`, `evidence.md` (D3): the `CNSA2` policies are for the
+  Application Load Balancer only. `UDP`, `QUIC` and `TCP_QUIC` listeners
+  have no row. A `TCP_UDP` listener uses the rule of a `TCP` listener. A new
+  command gives the address of an instance target.
+- `aws-cloudfront.md`: a custom origin with `match-viewer` and a cache
+  behavior with `allow-all` is `NO-TLS`. A viewer policy `allow-all` gets a
+  P1 line. The `--query` text reads the origin groups. D23 has the statement
+  about the protocol to an S3 bucket origin.
+- `aws-lambda.md`: `AWS-LAMBDA-CRYPTO-POLICY` uses the priorities of
+  `egress.md`: P1 for the internet or an unknown destination, P2 in the AWS
+  network.
+- `aws-apigateway.md`: the detection uses `apigatewayv2 get-domain-names`
+  too. The target name of an HTTP API domain name is `ApiGatewayDomainName`.
+  An API with no stage has a row with a note.
+- macOS: `openssl-tests.md` and the `README.md` name `gtimeout`. The
+  allowlist has `date`, and the entries for macOS.
+- `README.md` and `report.md`: the "not covered" list names UDP and QUIC
+  listeners. It does not name TLS pass-through routes: the skill tests the
+  backend through a pass-through load balancer.
+- `scripts/check.sh`: the search for evidence IDs uses `grep -owE`. The old
+  pattern found no ID with the `grep` of macOS.
 
 ## Internal versions before 1.0.0
 

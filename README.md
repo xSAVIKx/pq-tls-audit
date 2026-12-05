@@ -47,12 +47,14 @@ Covered entry points:
 - It does not see service-to-service TLS from the cloud API. It tests only the
   pairs that you name and that it can reach. For Cloud Run and Lambda it
   reads what the workload can offer, not which endpoints the workload calls.
-- It does not cover managed databases and caches, VPN and interconnect links,
-  Cognito domains, App Runner, Global Accelerator, Gateway Load Balancers,
-  VPC Lattice, AppSync, Cloud Run domain mappings, Cloud Run functions URLs,
-  App Engine URLs, Apigee, GCP API Gateway, Media CDN, Cloud Service Mesh,
-  the storage endpoints of S3 and Cloud Storage, the TLS libraries of
-  workloads other than Cloud Run and Lambda, and TLS pass-through routes.
+- It does not cover UDP and QUIC listeners, managed databases and caches, VPN
+  and interconnect links, Cognito domains, App Runner, Global Accelerator,
+  Gateway Load Balancers, VPC Lattice, AppSync, Cloud Run domain mappings,
+  Cloud Run functions URLs, App Engine URLs, Apigee, GCP API Gateway, Media
+  CDN, Cloud Service Mesh, the storage endpoints of S3 and Cloud Storage,
+  and the TLS libraries of workloads other than Cloud Run and Lambda. For a
+  load balancer that passes TLS through, it tests the backend through the
+  load balancer.
 - The rules have dates. `references/evidence.md` gives the date of each
   statement. Providers change their defaults.
 
@@ -67,11 +69,17 @@ the agent `roles/compute.viewer` and `roles/run.viewer` on GCP, and the
 resource names and hostnames. Remove them before you share the report.
 
 **Tools.** The skill calls `gcloud` (GCP only), `aws` (AWS only), `openssl`
-3.5 or later, `grep`, `timeout` and `jq`. `dig` is optional: the agent uses
-`host` or `getent hosts` if `dig` is not installed. The `openssl` of macOS is
-LibreSSL and is not sufficient. `docker` is optional: with your permission,
-the agent starts a local container with no network to read the OpenSSL
-version and configuration of an image.
+3.5 or later, `grep`, `date`, `timeout` and `jq`. `dig` is optional: the
+agent uses `host` or `getent hosts` if `dig` is not installed. `docker` is
+optional: with your permission, the agent starts a local container with no
+network to read the OpenSSL version and configuration of an image. If the
+image is not on your machine, Docker pulls it from its registry first, and
+the image stays on your disk.
+
+**macOS.** The `openssl` of macOS is LibreSSL and is not sufficient, and
+macOS has no `timeout` program. Install the two with Homebrew:
+`brew install openssl@3 coreutils`. The agent then uses the full path of the
+Homebrew `openssl` and the program `gtimeout`.
 
 **Allowlist.** If your agent has a permission allowlist, permit shell commands
 that start with these program names. For Claude Code:
@@ -79,8 +87,12 @@ that start with these program names. For Claude Code:
 ```sh
 claude --allowedTools "Bash(gcloud:*)" "Bash(aws:*)" "Bash(openssl:*)" \
   "Bash(grep:*)" "Bash(timeout:*)" "Bash(jq:*)" "Bash(dig:*)" \
-  "Bash(host:*)" "Bash(getent:*)" "Read"
+  "Bash(host:*)" "Bash(getent:*)" "Bash(date:*)" "Read"
 ```
+
+On macOS, also add `"Bash(gtimeout:*)"` and the full path of the Homebrew
+`openssl`: `"Bash(/opt/homebrew/opt/openssl@3/bin/openssl:*)"` on Apple
+silicon, or `"Bash(/usr/local/opt/openssl@3/bin/openssl:*)"` on Intel.
 
 An allowlist entry for `gcloud` or `aws` also permits commands that write.
 This is one more reason to use read-only credentials. Add `"Bash(docker:*)"`
@@ -90,9 +102,12 @@ only if you want the image checks.
 `ReadOnlyAccess` lets the agent read the environment variables of Lambda
 functions and the custom origin headers of CloudFront distributions.
 `roles/run.viewer` lets the agent read the environment variables of Cloud
-Run services and jobs. The skill gives a `--query` text or a `jq` filter for
-each of these commands. The filter leaves out the environment variables and
-the headers, and reads only the Lambda variable `OPENSSL_CONF`. The filter is
+Run services and jobs. The two can also read the custom request headers of
+GCP backend services and URL maps, and the request parameters of API
+Gateway integrations. The skill gives a `--query` text or a `jq` filter for
+each of these commands. The filter leaves out the environment variables,
+the headers and the request parameters, and reads only the Lambda variable
+`OPENSSL_CONF`. The filter is
 a rule in a text file, not an access control. Do not keep secrets in plain
 environment variables.
 
@@ -164,7 +179,8 @@ for my GCP project and the hostnames example.com and api.example.com.
 ```
 
 That file tells the agent to read `SKILL.md` of a fixed version from this
-repository.
+repository. The agent needs a tool that can read a URL. If your agent has a
+permission allowlist, also permit that tool.
 
 ## A run with no person to answer
 
