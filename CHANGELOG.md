@@ -14,8 +14,8 @@ independent review of this branch.
   example: no `PQ` for egress without a measurement, no P1 line for a trap that
   has no P1 priority, one Cloud Run row for each image). It prints one line for
   each violation and exits with 1. `check-report.sh --list-rules` prints the
-  rules that it does not check. `evals/fixtures/` has 7 valid and 6 invalid
-  reports, and `evals/scenarios.md` has 14 prompt scenarios for a person or a
+  rules that it does not check. `evals/fixtures/` has 9 valid and 7 invalid
+  reports, and `evals/scenarios.md` has 15 prompt scenarios for a person or a
   later harness. `scripts/check.sh` runs the checker over the fixtures. It needs
   `python3`, and installs nothing.
 - `references/azure.md` and `references/cloudflare.md`: two provider references
@@ -37,6 +37,18 @@ independent review of this branch.
   the user runs one of these proxies. Evidence IDs D24 to D29 in `evidence.md`,
   measured 2026-12-05 with local containers.
 - `scripts/lab/proxies.sh`: rebuilds the proxy lab with docker.
+- `references/proxies.md`, part "When the origin has no ML-KEM": measured
+  results of the upstream TLS client of nginx, HAProxy, Caddy, Traefik and
+  Envoy against three origins that do not support `X25519MLKEM768` (`x25519`
+  only, `secp256r1` only, TLS 1.2 only with an ECDSA or an RSA certificate).
+  In 36 cases, no connection used an ML-KEM group. Clients that offer ML-KEM
+  and a classical group fall back with no error, and the hop is `CLASSICAL`.
+  An ML-KEM-only list of nginx or HAProxy gave HTTP 502 or 503 against the
+  origins with TLS 1.3. It gave HTTP 200 with TLS 1.2 and no ML-KEM group
+  against a TLS 1.2 origin with an RSA certificate. The part gives the rules for
+  the auditor. Evidence IDs D80 to D85 in `evidence.md`. `scripts/lab/fallback.sh`
+  rebuilds the lab. Two new valid fixtures (an AWS Network Load Balancer, and an
+  nginx upstream in `proxies` mode), one new invalid fixture, and the scenario S15.
 - `references/kubernetes.md`: measured post-quantum key exchange results for
   ingress-nginx, Envoy Gateway, Istio (ingress gateway, sidecar mTLS, ambient
   ztunnel), Traefik as an ingress and Linkerd, in a real kind cluster. It gives

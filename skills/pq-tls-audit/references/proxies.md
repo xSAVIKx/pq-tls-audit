@@ -8,7 +8,9 @@ This file is not a provider file. It has no inventory and no traps. It gives
 measured results for the default container images of five proxies. Use it to
 read the `client-edge` hop (the proxy is the server) and the `edge-backend`
 hop (the proxy is the client of an origin). The lab ran on 2026-12-05 with
-local containers. `scripts/lab/proxies.sh` rebuilds it.
+local containers. `scripts/lab/proxies.sh` rebuilds it. The part "When the
+origin has no ML-KEM" is a second lab with the same images. `scripts/lab/fallback.sh`
+rebuilds it.
 
 ## How to use this file
 
@@ -26,7 +28,9 @@ local containers. `scripts/lab/proxies.sh` rebuilds it.
    you have no record, write `UNKNOWN`. Do not write `PQ` from this file
    alone (see `egress.md`, rule 6). One exception: an Envoy upstream of the
    measured version with the default TLS version is `CLASSICAL`, evidence
-   type `docs`, evidence `D28` (trap 4 below).
+   type `docs`, evidence `D28` (trap 4 below). A setting that offers ML-KEM
+   does not make the hop `PQ`. The origin must select the ML-KEM group (the
+   part "When the origin has no ML-KEM").
 5. The results depend on the TLS library version. If the version is not the
    version in the table, write `UNKNOWN` or test.
 
@@ -43,10 +47,10 @@ key shares and the selected group. Each proxy ran with no group setting
 ("default"), with `X25519MLKEM768:X25519` ("setting"), and with `X25519` only
 ("classical"). The certificate was self-signed ECDSA P-256.
 
-In every run, the server side of the lab accepted the group that the proxy
+In every run of this part, the origin accepted the group that the proxy
 offered. An origin that does not support `X25519MLKEM768` gives a different
-result. The lab does not measure that case, a Hello Retry Request or a
-certificate check.
+result. The part "When the origin has no ML-KEM" below measures that case and
+the Hello Retry Request. No part of the lab measures a certificate check.
 
 ## Results
 
@@ -188,6 +192,136 @@ string of BoringSSL is not in the output of `--version`).
    attempt with `ecdh_curves` and TLS 1.2 gave HTTP 503, and the origin
    logged "no shared cipher".
 
+## When the origin has no ML-KEM
+
+The lab of the first part used an origin that supports `X25519MLKEM768`. The
+lab of this part uses origins that do not. It answers two questions. Does a
+proxy that offers ML-KEM still connect to a classical origin? Which group does
+the connection use then? `scripts/lab/fallback.sh` rebuilds it.
+
+Method (D80). The origin was `openssl s_server -www -trace` in a container
+with OpenSSL 3.5.9. The proxy was the TLS client and the container image of
+the first part. A `curl` request from the host to the published port of the
+proxy started one upstream call. The trace of the origin gives the
+ClientHello, the Hello Retry Request (HRR, a ServerHello with the fixed random
+value of RFC 8446), the final group and the alert. The log and the response of
+the proxy give the error. The lab ran each case one time.
+
+| Origin | TLS versions | Groups | Certificate |
+| --- | --- | --- | --- |
+| O1 | 1.2 and 1.3 | `x25519` | ECDSA P-256 |
+| O2 | 1.2 and 1.3 | `secp256r1` | ECDSA P-256 |
+| O3 | 1.2 only | `x25519`, `secp256r1` | ECDSA P-256 |
+| O3R | 1.2 only | `x25519`, `secp256r1` | RSA 2048 |
+
+The proxy settings are the nginx and HAProxy settings of the first part.
+"pq" is `proxy_ssl_conf_command Groups X25519MLKEM768:X25519;` for nginx. "pq
+only" is `Groups X25519MLKEM768;` for nginx and `curves X25519MLKEM768` on the
+`server` line for HAProxy. "TLS 1.3" for Envoy is `tls_maximum_protocol_version:
+TLSv1_3`. Each cell gives the HTTP status through the proxy, then the
+handshake. "HRR" means that the origin sent a Hello Retry Request, and the
+proxy sent a second ClientHello.
+
+| Client | O1 `x25519` | O2 `secp256r1` | O3 TLS 1.2, ECDSA | O3R TLS 1.2, RSA |
+| --- | --- | --- | --- | --- |
+| nginx default (D81) | 200; no HRR; TLS 1.3 `x25519` | 200; HRR; TLS 1.3 `secp256r1` | 200; TLS 1.2 `x25519` | 200; TLS 1.2 `x25519` |
+| nginx pq (D81, D85) | 200; HRR; TLS 1.3 `x25519` | 502; alert 40 | 502; alert 40 | 200; TLS 1.2 `x25519` |
+| nginx pq only (D81, D85) | 502; alert 40 | 502; alert 40 | 502; alert 40 | 200; TLS 1.2, `DHE-RSA`, no named group |
+| HAProxy default (D82) | 200; no HRR; TLS 1.3 `x25519` | 200; HRR; TLS 1.3 `secp256r1` | 200; TLS 1.2 `x25519` | 200; TLS 1.2 `x25519` |
+| HAProxy pq only (D82, D85) | 503; alert 40 | 503; alert 40 | 503; alert 40 | 200; TLS 1.2, `DHE-RSA`, no named group |
+| Caddy default (D83) | 200; no HRR; TLS 1.3 `x25519` | 200; HRR; TLS 1.3 `secp256r1` | 200; TLS 1.2 `x25519` | 200; TLS 1.2 `x25519` |
+| Traefik default (D83) | 200; no HRR; TLS 1.3 `x25519` | 200; HRR; TLS 1.3 `secp256r1` | 200; TLS 1.2 `x25519` | 200; TLS 1.2 `x25519` |
+| Envoy default (D84) | 200; TLS 1.2 `x25519` | 200; TLS 1.2 `secp256r1` | 200; TLS 1.2 `x25519` | 200; TLS 1.2 `x25519` |
+| Envoy TLS 1.3 (D84) | 200; no HRR; TLS 1.3 `x25519` | 200; HRR; TLS 1.3 `secp256r1` | 200; TLS 1.2 `x25519` | 200; TLS 1.2 `x25519` |
+
+"alert 40" is the TLS alert `handshake_failure(40)` that the origin sent. In
+each of the 36 cases, no connection used an ML-KEM group. Each case with HTTP
+status 200 is a `CLASSICAL` hop. The 200 status and the absence of an error do
+not show a post-quantum exchange.
+
+What the trace shows:
+
+1. The default client of nginx, HAProxy, Caddy and Traefik sends the key shares
+   `X25519MLKEM768` and `x25519`. O1 selects the `x25519` share, and the
+   handshake needs one round trip. There is no error and no log line.
+2. O2 supports neither key share. It sends an HRR with `secp256r1`. The
+   default client lists `secp256r1` in its supported groups, so it sends a
+   second ClientHello with a `secp256r1` key share, and the handshake
+   completes. The same proxies behave in the same way.
+3. With `Groups X25519MLKEM768:X25519`, nginx sends one key share,
+   `X25519MLKEM768`. O1 sends an HRR with `x25519`, and the second ClientHello
+   completes the handshake. O2 has no group that nginx lists, so it sends the
+   alert and nginx returns 502.
+4. With an ML-KEM group only, nginx and HAProxy send `X25519MLKEM768` as the
+   only group. A classical origin that supports TLS 1.3 sends the alert. The
+   origin logs `no suitable key share`. The client of the proxy gets an
+   error status.
+5. nginx logs the failure as `SSL_do_handshake() failed (SSL: error:0A000410:SSL
+   routines::ssl/tls alert handshake failure:SSL alert number 40) while
+   SSL handshaking to upstream`, and the client sees `502 Bad Gateway`.
+6. HAProxy answers `503 Service Unavailable`. Its log line has the
+   termination state `SC--` and a time of approximately 3 seconds. The origin
+   received four ClientHellos in that time. HAProxy writes no TLS error text
+   to its log.
+7. Caddy, Traefik and Envoy had no ML-KEM-only setting in this lab. Their
+   default results are in the table.
+8. Envoy with the default TLS version sends no key share and uses TLS 1.2 to
+   each origin. It does not try ML-KEM, so it has no HRR (D28, D84).
+9. The origin O3 has TLS 1.2 only. A TLS 1.3 client falls back to TLS 1.2
+   with `x25519`. This needs a client group that fits the certificate: with
+   the ECDSA P-256 certificate of O3, the `X25519MLKEM768:X25519` list of
+   nginx failed with `no shared cipher` and alert 40. With the RSA certificate
+   of O3R, the same list completed with `ECDHE-RSA` and `x25519` (D85).
+10. With the RSA certificate of O3R, the ML-KEM-only setting of nginx and
+    HAProxy also completed, with HTTP 200. The cipher was
+    `DHE-RSA-AES256-GCM-SHA384`. The connection used TLS 1.2 and a
+    finite-field exchange, and no ML-KEM group (D85). A proxy setting for
+    ML-KEM only does not guarantee a post-quantum hop, also when the proxy
+    gives no error.
+
+Rules for the auditor:
+
+1. The origin decides the status of an upstream hop. The group list of the
+   proxy only limits what the proxy can offer. A list with ML-KEM does not
+   give `PQ`.
+2. If the origin trace shows a final group that is not an ML-KEM group, the
+   status is `CLASSICAL`, evidence type `measured`, with a `log:` evidence
+   cell. This is true when the proxy has an ML-KEM setting and shows no
+   error. An HRR in the trace is not an error. Read the final ServerHello.
+3. If you can reach the origin, test the origin itself with test A and test B
+   of `openssl-tests.md`. Test A that does not complete shows that the origin
+   has no ML-KEM. In the lab, each proxy hop to such an origin was either
+   `CLASSICAL` or a failed connection.
+4. A proxy that offers ML-KEM and a classical group falls back to the
+   classical group with no error (rows `default` and `pq` of O1, O2). The hop
+   becomes `CLASSICAL`. In "What to change", name the origin, not the
+   proxy. The proxy setting is not the cause.
+5. A proxy that offers ML-KEM only (nginx `Groups X25519MLKEM768`, HAProxy
+   `curves X25519MLKEM768`) failed against each classical origin that
+   supports TLS 1.3 in the lab. If the user runs such a setting, and the
+   origin has no ML-KEM, the user sees HTTP 502 or 503. Test the origin
+   before you advise this setting. If you cannot test the origin, the status
+   is `UNKNOWN`. Write the setting in the `Backend protocol` cell.
+6. If you read only the configuration of the proxy, and you cannot test the
+   origin, use `UNKNOWN` for the upstream hop (rule 4 of "How to use this
+   file"). Name the test that decides it: the handshake log of the origin.
+7. An origin with TLS 1.2 only and an RSA certificate completed with each
+   proxy and each setting. Do not use "no error" as evidence of `PQ`.
+
+The lab did not measure these cases:
+
+1. An origin that is not OpenSSL: Go, Java, BoringSSL, IIS, a hardware load
+   balancer, or a middlebox that drops a large ClientHello. The ClientHello
+   with an ML-KEM key share had 1438 to 1542 bytes in the lab.
+2. A certificate check of the origin, other proxy versions, and other
+   libraries than the images of the first part.
+3. More than one request for each case. The lab does not state the frequency of
+   a retry or of a fallback.
+4. Caddy, Traefik and Envoy with an ML-KEM-only upstream setting. Envoy has
+   `ecdh_curves` (D28). Caddy has `tls_curves` (D26). Traefik has no setting
+   that the lab found (D27).
+5. Istio, Linkerd and the other proxies of `kubernetes.md`.
+
 ## Traps for the report
 
 These are not trap IDs of a provider file. The report has no `Notes` column.
@@ -204,8 +338,13 @@ Write them as a note at the end of the `Evidence` cell (rule 8 of
 4. Envoy upstream with the default TLS version is `CLASSICAL` (D28).
 5. The proxy reaches the origin with no certificate check in the lab. The lab
    makes no statement about certificate verification.
+6. A classical origin makes the upstream hop `CLASSICAL`, also with an ML-KEM
+   setting on the proxy and an HTTP 200 result (D80 to D85).
+7. An ML-KEM-only upstream setting fails against a classical origin that
+   supports TLS 1.3 (HTTP 502 or 503 in the lab). Against a TLS 1.2 origin
+   with an RSA certificate, it completes with no ML-KEM group (D85).
 
 ## Evidence
 
-This file uses D24 to D29 of `evidence.md`. `egress.md` and D16 describe the
+This file uses D24 to D29 and D80 to D85 of `evidence.md`. `egress.md` and D16 describe the
 TLS library of a workload.
