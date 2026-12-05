@@ -17,8 +17,10 @@
 # The containers run with --user 0. With a rootless daemon that is your own user, so a private work directory is readable.
 # Needs: docker, curl, and an OpenSSL 3.5 or later on the host (set PQ_OPENSSL to its path).
 # The work directory must be a path that the docker daemon can see. A rootless daemon can not see /tmp of
-# another mount namespace, so use a directory under your project, for example --out /srv/work/lab-out.
-# The caller runs this script through the host job pool, for example: p1-slot run -- bash -c 'scripts/lab/proxies.sh > log 2>&1'
+# another mount namespace, so use a directory under your project, for example --out ./lab-out.
+# The script starts containers. On a shared host, run it through the job limiter of that host, if it has one.
+# Exit code: 0 when each lab step ran, 1 when a setup step failed, 2 for a wrong argument.
+# The script uses the GNU program timeout. On macOS, install coreutils and put gtimeout on the PATH as timeout.
 # Images are pulled with docker pull when they are missing. The script uses no other network.
 set -uo pipefail
 
@@ -42,13 +44,19 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --keep) KEEP=1 ;;
     --rmi) RMI=1 ;;
-    --out) shift; OUT=$1 ;;
-    -h | --help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --out) [ $# -ge 2 ] || { echo "--out needs a directory" >&2; exit 2; }; shift; OUT=$1 ;;
+    -h | --help) sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -*) echo "unknown option: $1" >&2; exit 2 ;;
     *) PROXIES="$PROXIES $1" ;;
   esac
   shift
 done
 [ -n "$PROXIES" ] || PROXIES=$ALL
+# Check the names before the script changes anything.
+for p in $PROXIES; do
+  [ -n "${IMAGES[$p]:-}" ] || { echo "unknown proxy: $p (one of: $ALL)" >&2; exit 2; }
+done
+FAILED=0
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
 W=$OUT/work
@@ -64,14 +72,20 @@ log() { printf '%s\n' "$*" | tee -a "$OUT/summary.txt"; }
 cleanup() {
   for c in $CTRS; do docker rm -f "$c" >/dev/null 2>&1; done
   if [ "$KEEP" -eq 0 ]; then docker network rm "$NET" >/dev/null 2>&1; fi
-  if [ "$RMI" -eq 1 ]; then for k in $PROXIES; do docker rmi "${IMAGES[$k]}" >/dev/null 2>&1; done; fi
+  if [ "$RMI" -eq 1 ]; then
+    for k in $PROXIES; do
+      [ -n "${IMAGES[$k]:-}" ] && docker rmi "${IMAGES[$k]}" >/dev/null 2>&1
+    done
+  fi
+  return 0
 }
 trap cleanup EXIT
 
 # ---- lab setup ----
 docker network inspect "$NET" >/dev/null 2>&1 || docker network create "$NET" >/dev/null || exit 1
 "$SSL" req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -keyout "$W/key.pem" -out "$W/cert.pem" \
-  -days 2 -subj /CN=pqlab -addext subjectAltName=DNS:pqlab >/dev/null 2>&1
+  -days 2 -subj /CN=pqlab -addext subjectAltName=DNS:pqlab >/dev/null 2>&1 \
+  || { echo "could not create the certificate with $SSL (OpenSSL 3.5 or later is needed; set PQ_OPENSSL)" >&2; exit 1; }
 cat "$W/cert.pem" "$W/key.pem" > "$W/both.pem"
 chmod 644 "$W"/*.pem 2>/dev/null || true
 "$SSL" version | tee "$OUT/host-openssl.txt"
@@ -201,6 +215,7 @@ do_nginx() { # KEY
   docker run --rm --network none --entrypoint nginx "$img" -V 2>&1 | grep -e '^nginx version' -e 'built with OpenSSL' | tee -a "$OUT/summary.txt"
   for v in $VARIANTS; do
     nginx_conf $v > "$W/nginx-$1-$v.conf"
+    # shellcheck disable=SC2046  # extra_of prints zero or two words on purpose
     lab_case "$1-$v" $(extra_of $v) -v "$W/nginx-$1-$v.conf:/etc/nginx/nginx.conf:ro" -v "$W:/c:ro" "$img"
   done
 }
@@ -237,6 +252,7 @@ do_haproxy() { # KEY
     start_origin pq-origin-check
     docker run --rm --network "$NET" --user 0 -v "$W:/c:ro" "$img" haproxy -c -f /c/$1-$v.cfg > "$OUT/$1-$v.check.txt" 2>&1 || log "$1-$v: config check failed: $(tail -5 "$OUT/$1-$v.check.txt")"
     docker rm -f pq-origin-check >/dev/null 2>&1
+    # shellcheck disable=SC2046  # extra_of prints zero or two words on purpose
     lab_case "$1-$v" $(extra_of $v) -v "$W:/c:ro" "$img" haproxy -f /c/$1-$v.cfg
   done
 }
@@ -274,6 +290,7 @@ do_caddy() {
   docker run --rm --network none "$img" caddy build-info 2>&1 | grep -e '^go' | head -2 | tee -a "$OUT/summary.txt"
   for v in $VARIANTS; do
     caddy_conf $v > "$W/Caddyfile-$v"
+    # shellcheck disable=SC2046
     lab_case "caddy-$v" $(extra_of $v) -v "$W:/c:ro" "$img" caddy run --config /c/Caddyfile-$v --adapter caddyfile
   done
 }
@@ -329,6 +346,7 @@ do_traefik() {
   docker run --rm --network none "$img" version 2>&1 | grep -e '^Version' -e '^Go version' | tee -a "$OUT/summary.txt"
   for v in $VARIANTS; do
     traefik_files $v
+    # shellcheck disable=SC2046
     lab_case "traefik-$v" $(extra_of $v) -v "$W:/c:ro" "$img" --configFile=/c/traefik-static-$v.yml
   done
 }
@@ -403,8 +421,11 @@ do_envoy() {
 
 for p in $PROXIES; do
   img=${IMAGES[$p]:-}
-  [ -n "$img" ] || { echo "unknown proxy: $p" >&2; continue; }
-  docker image inspect "$img" >/dev/null 2>&1 || docker pull -q "$img" >/dev/null
+  if ! docker image inspect "$img" >/dev/null 2>&1 && ! docker pull -q "$img" >/dev/null; then
+    log "FAILED: could not pull $img; $p did not run"
+    FAILED=1
+    continue
+  fi
   case "$p" in
     nginx-*) do_nginx "$p" ;;
     haproxy-*) do_haproxy "$p" ;;
@@ -413,3 +434,4 @@ for p in $PROXIES; do
     envoy) do_envoy ;;
   esac
 done
+exit "$FAILED"

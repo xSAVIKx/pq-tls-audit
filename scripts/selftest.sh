@@ -100,7 +100,11 @@ G_A2='SecP256r1MLKEM768:SecP384r1MLKEM1024:MLKEM1024'
 # s_test HOST PORT SNAPSHOT_VAR_PREFIX ARGS...: run s_client with a timeout, print the output.
 s_test() {
   _h=$1; _p=$2; shift 2
-  "$TMO" 30 "$SSL" s_client -connect "$_h:$_p" -servername "$_h" "$@" </dev/null 2>&1 || true
+  # An IP address gets no -servername (openssl-tests.md; RFC 6066 permits host names only).
+  case "$_h" in
+    *[!0-9.]*) "$TMO" 30 "$SSL" s_client -connect "$_h:$_p" -servername "$_h" "$@" </dev/null 2>&1 || true ;;
+    *) "$TMO" 30 "$SSL" s_client -connect "$_h:$_p" "$@" </dev/null 2>&1 || true ;;
+  esac
 }
 # verdict HOST PORT: apply the client-edge rules of the reference. Print PQ, CLASSICAL or UNKNOWN.
 verdict() {
@@ -108,8 +112,8 @@ verdict() {
   _b=$(s_test "$_h" "$_p" -tls1_3 -groups "$G_B")
   _kb=$(kind "$_b")
   if [ "$_kb" = pq ]; then echo PQ; return 0; fi
-  _a=$(s_test "$_h" "$_p" -tls1_3 -groups X25519MLKEM768)
   if [ "$_kb" = classical ]; then echo CLASSICAL; return 0; fi
+  _a=$(s_test "$_h" "$_p" -tls1_3 -groups X25519MLKEM768)
   _c=$(s_test "$_h" "$_p" -tls1_2)
   if [ "$(completed "$_c")" = yes ]; then echo CLASSICAL; return 0; fi
   if [ "$(kind "$_a")" = pq ]; then echo PQ; return 0; fi
@@ -134,7 +138,8 @@ start_server() {
   srv_pid=$!
   _i=0
   while [ "$_i" -lt 20 ]; do
-    if "$TMO" 5 "$SSL" s_client -connect "127.0.0.1:$2" </dev/null >/dev/null 2>&1; then return 0; fi
+    # Offer the group of the server. A system configuration can remove ML-KEM from the default groups.
+    if "$TMO" 5 "$SSL" s_client -connect "127.0.0.1:$2" -groups "$1" </dev/null >/dev/null 2>&1; then return 0; fi
     kill -0 "$srv_pid" 2>/dev/null || break
     sleep 0.25 2>/dev/null || sleep 1
     _i=$((_i + 1))

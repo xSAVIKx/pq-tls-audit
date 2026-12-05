@@ -25,7 +25,8 @@ pq_ssl_ok() {
 }
 
 # pq_find_openssl: print the path of the first OpenSSL that qualifies.
-# Order: $PQ_OPENSSL, openssl on PATH, Homebrew openssl@3. Exit 1 when none qualifies.
+# Order: $PQ_OPENSSL, openssl on PATH, Homebrew openssl@3 (brew --prefix, then the two fixed paths).
+# Exit 1 when none qualifies.
 pq_find_openssl() {
   for _c in "${PQ_OPENSSL:-}" "$(command -v openssl 2>/dev/null || true)"; do
     if [ -n "$_c" ] && pq_ssl_ok "$_c"; then printf '%s\n' "$_c"; return 0; fi
@@ -37,6 +38,10 @@ pq_find_openssl() {
       return 0
     fi
   fi
+  # A non-interactive sh can have no brew on the PATH. These are the fixed paths of openssl-tests.md.
+  for _c in /opt/homebrew/opt/openssl@3/bin/openssl /usr/local/opt/openssl@3/bin/openssl; do
+    if [ -x "$_c" ] && pq_ssl_ok "$_c"; then printf '%s\n' "$_c"; return 0; fi
+  done
   return 1
 }
 

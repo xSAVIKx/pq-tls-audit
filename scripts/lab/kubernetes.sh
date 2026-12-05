@@ -15,14 +15,17 @@
 #   --out   result directory (default: ./kubernetes-out). Use a path that the docker daemon can see.
 #   --kind  path of the kind binary (default: kind on PATH). Use a pinned release and check its sha256.
 #   --keep  do not delete the kind cluster at the end
-#   --rmi   also remove the host images that this run pulled (the kind node image)
+#   --rmi   also remove the kind node images (kindest/node) that this run pulled. It removes no other image.
 # The script uses its own kubeconfig in the result directory. It does not touch ~/.kube/config.
 # Needs: docker (a rootless daemon works when cgroup v2 is delegated), kind, kubectl, helm, curl, python3,
 # and an OpenSSL 3.5 or later on the host (set PQ_OPENSSL to its path).
 # Network: the cluster pulls images and charts from the internet. The script uses no cloud account.
 # Chart versions are pinned below. The images are the defaults of the chart versions.
-# The caller runs this script through the host job pool, for example:
-#   p1-slot run -- bash -c 'scripts/lab/kubernetes.sh --out /srv/work/pq-lab-k8s/out > /srv/work/pq-lab-k8s/log.txt 2>&1'
+# The script starts a cluster in containers. On a shared host, run it through the job limiter of that host,
+# if it has one.
+# Exit code: 0 when each target ran, 1 when the cluster did not start, 2 for a wrong argument. A failed
+# step inside a target does not change the exit code. Read summary.txt.
+# The script uses the GNU program timeout. On macOS, install coreutils and put gtimeout on the PATH as timeout.
 set -uo pipefail
 
 SSL=${PQ_OPENSSL:-openssl}
@@ -45,21 +48,29 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --keep) KEEP=1 ;;
     --rmi) RMI=1 ;;
-    --out) shift; OUT=$1 ;;
-    --kind) shift; KIND=$1 ;;
-    -h | --help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --out) [ $# -ge 2 ] || { echo "--out needs a directory" >&2; exit 2; }; shift; OUT=$1 ;;
+    --kind) [ $# -ge 2 ] || { echo "--kind needs a path" >&2; exit 2; }; shift; KIND=$1 ;;
+    -h | --help) sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -*) echo "unknown option: $1" >&2; exit 2 ;;
     *) TARGETS="$TARGETS $1" ;;
   esac
   shift
 done
 [ -n "$TARGETS" ] || TARGETS="ingress-nginx envoy-gateway istio traefik linkerd"
+# Check the names before the script deletes or creates a cluster.
+for t in $TARGETS; do
+  case "$t" in
+    ingress-nginx | envoy-gateway | istio | traefik | linkerd) ;;
+    *) echo "unknown target: $t (one of: ingress-nginx envoy-gateway istio traefik linkerd)" >&2; exit 2 ;;
+  esac
+done
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
 W=$OUT/work
 mkdir -p "$W"
 export KUBECONFIG=$OUT/kubeconfig
 PFPIDS=""
-NODE_IMAGES_BEFORE=$(docker image ls -q | sort -u)
+NODE_IMAGES_BEFORE=$(docker image ls -q kindest/node | sort -u)
 
 log() { printf '%s\n' "$*" | tee -a "$OUT/summary.txt"; }
 
@@ -67,7 +78,8 @@ cleanup() {
   for p in $PFPIDS; do kill "$p" 2>/dev/null; done
   if [ "$KEEP" -eq 0 ]; then "$KIND" delete cluster --name "$CLUSTER" >/dev/null 2>&1; fi
   if [ "$RMI" -eq 1 ] && [ "$KEEP" -eq 0 ]; then
-    for i in $(docker image ls -q | sort -u); do
+    # Only kindest/node images that were not on the host at the start. Other jobs can pull other images.
+    for i in $(docker image ls -q kindest/node | sort -u); do
       printf '%s\n' "$NODE_IMAGES_BEFORE" | grep -qx "$i" || docker rmi "$i" >/dev/null 2>&1
     done
   fi
