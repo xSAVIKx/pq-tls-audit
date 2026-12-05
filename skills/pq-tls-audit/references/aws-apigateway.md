@@ -1,11 +1,17 @@
 # AWS: API Gateway
 
-Load when: one of the first three inventory commands returns an API or a
+Load when: one of the first four inventory commands returns an API or a
 domain name in a Region in scope.
 
 Run each command with `--output json` in each Region in scope.
 
 ## Inventory
+
+Caution: the full output of commands 7 and 8 contains the request parameters
+of each integration. They can hold secrets, for example a fixed
+`Authorization` header or an API key for the backend. Use the `--query` texts
+below as they are. Do not run `aws apigateway get-integration`,
+`aws apigateway get-method` or `aws apigatewayv2 get-integration`.
 
 1. `aws apigateway get-rest-apis --region REGION`
 2. `aws apigateway get-domain-names --region REGION`
@@ -15,15 +21,16 @@ Run each command with `--output json` in each Region in scope.
    for each domain name of command 2
 6. `aws apigatewayv2 get-api-mappings --domain-name NAME --region REGION`, for
    each domain name of command 4
-7. `aws apigateway get-resources --rest-api-id ID --embed methods --region REGION`,
+7. `aws apigateway get-resources --rest-api-id ID --embed methods --region REGION --query 'items[].{path:path,integrations:resourceMethods.*.{httpMethod:httpMethod,type:methodIntegration.type,uri:methodIntegration.uri,connectionType:methodIntegration.connectionType}}'`,
    for each REST API. Read `type`, `uri` and `connectionType` of each
-   `methodIntegration`.
-8. `aws apigatewayv2 get-integrations --api-id ID --region REGION`, for each
-   HTTP API and each WebSocket API. Read `IntegrationType`, `IntegrationUri`,
-   `ConnectionType` and `TlsConfig`.
+   integration.
+8. `aws apigatewayv2 get-integrations --api-id ID --region REGION --query 'Items[].{IntegrationType:IntegrationType,IntegrationUri:IntegrationUri,ConnectionType:ConnectionType,TlsConfig:TlsConfig}'`,
+   for each HTTP API and each WebSocket API. Read `IntegrationType`,
+   `IntegrationUri`, `ConnectionType` and `TlsConfig`.
 9. `aws apigateway get-stages --rest-api-id ID --region REGION --query 'item[].{stage:stageName,log:accessLogSettings.format}'`,
-   for each REST API. An API with no stage serves no traffic. Use the
-   `--query` text as it is. It leaves out the stage variables.
+   for each REST API. An API with no stage serves no traffic. Write the row
+   of its endpoint, and add the note "no stage: the API serves no traffic".
+   Use the `--query` text as it is. It leaves out the stage variables.
    `aws apigateway get-stage` reads one stage. Its output has no `item`
    list. For it, use `--query '{stage:stageName,log:accessLogSettings.format}'`.
 
@@ -42,8 +49,10 @@ Build the entry points:
 
 1. For a public endpoint, the result of `openssl-tests.md` decides the status.
    To test a custom domain name that has no DNS record, connect to its target
-   name (`regionalDomainName` or `distributionDomainName`) and keep
-   `-servername` on the custom domain name.
+   name and keep `-servername` on the custom domain name. The target name
+   is `regionalDomainName` or `distributionDomainName` in `apigateway
+   get-domain-names`, and `DomainNameConfigurations[].ApiGatewayDomainName`
+   in `apigatewayv2 get-domain-names`.
 2. REST API: read `securityPolicy` and `endpointConfiguration.types`. A policy
    with `_PQ_` in its name offers the three hybrid groups. These policies
    exist for Regional and private REST APIs and domain names only. The

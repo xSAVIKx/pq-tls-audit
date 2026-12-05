@@ -11,20 +11,21 @@ Cloud Run API is not enabled, the project has no services and no jobs.
 Caution: the full output of `gcloud run services list`, `gcloud run services
 describe` and `gcloud run jobs list` contains the environment variables of
 each container. They can hold secrets. Pipe each command into the `jq` filter
-below. Use the filter as it is.
+below. Use the filter as it is. The filter reads only the annotations that
+the rules of this file use. An annotation that is not set shows `null`.
 
 1. `gcloud run services list`, with this pipe. It lists the services of all
    regions.
 
    ```sh
-   gcloud run services list --project=PROJECT_ID --format=json --quiet | jq 'map({name: .metadata.name, region: .metadata.labels["cloud.googleapis.com/location"], annotations: .metadata.annotations, templateAnnotations: .spec.template.metadata.annotations, images: [.spec.template.spec.containers[]?.image], url: .status.url})'
+   gcloud run services list --project=PROJECT_ID --format=json --quiet | jq 'map({name: .metadata.name, region: .metadata.labels["cloud.googleapis.com/location"], annotations: (.metadata.annotations // {} | {"run.googleapis.com/urls", "run.googleapis.com/ingress", "run.googleapis.com/default-url-disabled"}), templateAnnotations: (.spec.template.metadata.annotations // {} | {"run.googleapis.com/vpc-access-connector", "run.googleapis.com/vpc-access-egress"}), images: [.spec.template.spec.containers[]?.image], url: .status.url})'
    ```
 
 2. `gcloud run jobs list`, with this pipe. Jobs have no URL. Use them for
    `egress.md` only.
 
    ```sh
-   gcloud run jobs list --project=PROJECT_ID --format=json --quiet | jq 'map({name: .metadata.name, region: .metadata.labels["cloud.googleapis.com/location"], templateAnnotations: .spec.template.spec.template.metadata.annotations, images: [.spec.template.spec.template.spec.containers[]?.image]})'
+   gcloud run jobs list --project=PROJECT_ID --format=json --quiet | jq 'map({name: .metadata.name, region: .metadata.labels["cloud.googleapis.com/location"], templateAnnotations: (.spec.template.metadata.annotations // {} | {"run.googleapis.com/vpc-access-connector", "run.googleapis.com/vpc-access-egress"}), images: [.spec.template.spec.template.spec.containers[]?.image]})'
    ```
 
 3. `gcloud run services describe SERVICE --region=REGION`, only if you need a
@@ -45,7 +46,9 @@ Read these fields of each service:
   the service has no `run.app` entry point.
 - `spec.template.spec.containers[].image` (`images`): the image, for
   `egress.md`. For a job, the path is
-  `spec.template.spec.template.spec.containers[].image`.
+  `spec.template.spec.template.spec.containers[].image`. The annotations of
+  a job are in `spec.template.metadata.annotations`. The task template
+  below it has no metadata.
 
 A service that is the backend of a serverless NEG is also behind a load
 balancer. `gcp.md` gives the rows of that load balancer.

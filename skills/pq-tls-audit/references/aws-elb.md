@@ -13,7 +13,11 @@ in scope.
 3. `aws elbv2 describe-target-groups --load-balancer-arn ARN --region REGION`
 4. `aws elb describe-load-balancers --region REGION`
 5. `aws elbv2 describe-target-health --target-group-arn ARN --region REGION`,
-   only when rule 6 of the `edge-backend` rules needs the address of a target
+   only when rule 6 of the `edge-backend` rules needs the address of a
+   target. The `Id` of a target is an IP address for the target type `ip`
+   and an instance ID for the target type `instance`.
+6. `aws ec2 describe-instances --instance-ids ID --region REGION --query 'Reservations[].Instances[].{id:InstanceId,privateIp:PrivateIpAddress,publicIp:PublicIpAddress}'`,
+   only for an instance ID of command 5. Use the `--query` text as it is.
 
 Do not write rows for a load balancer with `Type` `gateway`. `report.md`
 names Gateway Load Balancers in "Not checked".
@@ -120,7 +124,7 @@ Use the first rule that matches.
    or `D3, D51` for a Network Load Balancer.
 4. `HTTPS` or `TLS`, a listener has an `RFC9151` policy and no listener has
    a `CNSA2` policy: status `CLASSICAL`, evidence type `docs`, evidence
-   `D2, D8`. If another listener has a `-PQ-` policy, add the trap
+   `D2, D8`, or `D3, D8` for a Network Load Balancer. If another listener has a `-PQ-` policy, add the trap
    `AWS-MIXED-LISTENERS`.
 5. `HTTPS` or `TLS`, and a listener has a `CNSA2` policy: status `UNKNOWN`.
    Add the note "the documentation says that the load balancer offers

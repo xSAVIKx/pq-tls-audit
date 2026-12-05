@@ -2,7 +2,7 @@
 name: pq-tls-audit
 description: Read-only audit of post-quantum TLS (ML-KEM, X25519MLKEM768 hybrid key exchange) on GCP and AWS, hop by hop. Azure and Cloudflare are covered from documentation only. It also has measured results for nginx, HAProxy, Caddy, Envoy, Traefik, ingress-nginx, Envoy Gateway, Istio, Linkerd and GKE Gateway. Use when the user asks if a site, load balancer, CDN, API or serverless service is quantum-safe or post-quantum, asks for a PQ TLS, PQC or ML-KEM check of Google Cloud load balancers, Cloud Run, Cloud CDN, AWS ALB, NLB, CloudFront, API Gateway, Lambda function URLs or the outgoing TLS of Cloud Run and Lambda code, or gives hostnames to test with openssl s_client. Checks client to edge, edge to backend and service to service, and prints a fixed-format report. It changes nothing.
 license: MIT
-compatibility: Needs a shell with openssl 3.5 or later. On Windows, use WSL, Git Bash or PowerShell 7 (references/windows.md). Needs gcloud for GCP and aws for AWS. Azure needs az, and Cloudflare needs curl and an API token. Uses grep, timeout and jq. dig, docker, kubectl and wrangler are optional. Needs a file write tool only if the user wants the report in a file.
+compatibility: Needs a shell with openssl 3.5 or later. On Windows, use WSL, Git Bash or PowerShell 7 (references/windows.md). Needs gcloud for GCP and aws for AWS. Azure needs az, and Cloudflare needs curl and an API token. Uses grep, date, jq and timeout (gtimeout on macOS). dig, docker, kubectl and wrangler are optional. Needs a file write tool only if the user wants the report in a file.
 metadata:
   version: "1.0.0"
   author: Yurii Serhiichuk
@@ -28,19 +28,22 @@ request in the same conversation.
    `wrangler` commands that it names, a `describe` or `get` of a resource that
    those commands return, `gcloud config list`, `gcloud auth list`,
    `aws sts get-caller-identity`, `aws configure list`, `openssl version`, `openssl list`,
-   `openssl s_client`, `openssl x509 -noout`, and DNS lookups with `dig`, `host`
-   or `getent hosts` (on Windows: `nslookup` or `Resolve-DnsName`). With the
+   `openssl s_client`, `openssl x509 -noout`, `date -u`, and DNS lookups with
+   `dig`, `host` or `getent hosts` (on Windows: `nslookup` or `Resolve-DnsName`). With the
    permission of the user, these are also permitted: the `docker run`
    commands of `references/egress.md` and of `references/openssl-tests.md`,
    and the `kubectl get` commands of
    `references/kubernetes.md` and `references/gcp.md`. You can filter the
    output with `grep` and `jq`, and you can limit the time of a command with
-   `timeout`. If the user asks for the report in a file, write that one file
+   `timeout` (`gtimeout` on macOS). If the user asks for the report in a file, write that one file
    with your file write tool (`Write` in Claude Code). Write no other file.
 2. Do not run an `aws ... get-*` or `aws ... list-*` command that this skill
    does not name, unless it reads a resource from the inventory. Some of these
    commands read secrets or write files. If a reference file gives a `--query`
-   text for a command, use that text as it is.
+   text or a `jq` filter for a command, use it as it is. For each other
+   `describe` or `get`, add a `--query` text or a `jq` filter that names only
+   the fields that you need. Do not print environment variables, instance
+   metadata, request headers or request parameters. They can hold secrets.
 3. Do not create, update, delete, attach, detach, enable, deploy or restart
    anything. Do not run `terraform apply`, `kubectl apply` or any command that
    writes to a cloud account.
@@ -63,7 +66,7 @@ request in the same conversation.
     permission allowlist can refuse a compound command. In PowerShell 7, the
     forms of `references/windows.md` are permitted.
 11. Read the files of this skill with your file read tool, not with `grep`
-    or `cat`. Do not print environment variables with `echo`, `env` or
+    or `cat`. If you got this file from a URL, use your URL read tool. Do not print environment variables with `echo`, `env` or
     `printenv`.
 12. If the session refuses a command, do not try to go around the refusal.
     Write the refused command in "Not checked". If you cannot do the audit
@@ -144,10 +147,10 @@ from a URL, get each reference file from the same base URL.
 | `references/scope.md` | The user did not limit the audit to hostnames. Read it in step 1, before the provider files. It has the scope commands for GCP and AWS, the AWS profile rule and the list of modes. | none |
 | `references/gcp.md` | GCP is in scope. It has the rules for the global, regional, internal and classic Application Load Balancers, the proxy Network Load Balancers, backend buckets and GKE Gateway. | `gcloud auth list --quiet` |
 | `references/gcp-cloud-run.md` | GCP is in scope and a Cloud Run service or job exists | `gcloud run services list` and `gcloud run jobs list`, with `--project=PROJECT_ID --format=json --quiet` and a pipe into `jq length`. A result of `0` means "no resources of that type". Without the pipe, the output contains the environment variables of the containers. |
-| `references/gcp-cloud-cdn.md` | GCP is in scope and a backend service has `enableCDN: true` or a backend bucket has `enableCdn: true` | `gcloud compute backend-services list` and `gcloud compute backend-buckets list`, with `--project=PROJECT_ID --format=json --quiet` |
+| `references/gcp-cloud-cdn.md` | GCP is in scope and a backend service has `enableCDN: true` or a backend bucket has `enableCdn: true` | `gcloud compute backend-services list` and `gcloud compute backend-buckets list`, with `--project=PROJECT_ID --format=json --quiet`. Pipe the first into `jq 'map({name, enableCDN})'` and the second into `jq 'map({name, enableCdn})'`. Without the pipe, the output of the first contains the custom request headers. |
 | `references/aws-elb.md` | AWS is in scope and a load balancer exists | `aws elbv2 describe-load-balancers --region REGION` and `aws elb describe-load-balancers --region REGION` |
 | `references/aws-cloudfront.md` | AWS is in scope and a distribution exists | `aws cloudfront list-distributions --query 'DistributionList.Items[].Id'`. The result `null` or no output also means "no distributions". |
-| `references/aws-apigateway.md` | AWS is in scope and an API or a domain name exists | `aws apigateway get-rest-apis --region REGION`, `aws apigatewayv2 get-apis --region REGION`, `aws apigateway get-domain-names --region REGION` |
+| `references/aws-apigateway.md` | AWS is in scope and an API or a domain name exists | `aws apigateway get-rest-apis --region REGION`, `aws apigatewayv2 get-apis --region REGION`, `aws apigateway get-domain-names --region REGION`, `aws apigatewayv2 get-domain-names --region REGION` |
 | `references/aws-lambda.md` | AWS is in scope and a Lambda function exists | `aws lambda list-functions --region REGION --query 'Functions[].FunctionName'` |
 | `references/azure.md` | The user names an Azure service: Front Door, Application Gateway, API Management, App Service, Container Apps or Load Balancer. UNVERIFIED, docs only. | `az account show --query id --output tsv` |
 | `references/cloudflare.md` | The user names Cloudflare: the proxy, the origin connection, Workers, Tunnel or Spectrum. UNVERIFIED, docs only. | none; the user names it, or the hostname resolves to Cloudflare |
