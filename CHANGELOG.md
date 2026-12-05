@@ -4,6 +4,17 @@
 
 Optional tool setup and a self-test, and a new reference for reverse proxies.
 
+- Eval kit. `scripts/check-report.sh` checks a report against the format rules
+  of `report.md`: the sections and their order, the table columns, the status
+  values, the evidence types, the evidence IDs, the trap IDs, the priority
+  lines, the summary counts, and the hard rules that a script can check (for
+  example: no `PQ` for egress without a measurement, no P1 line for a trap that
+  has no P1 priority, one Cloud Run row for each image). It prints one line for
+  each violation and exits with 1. `check-report.sh --list-rules` prints the
+  rules that it does not check. `evals/fixtures/` has 5 valid and 5 invalid
+  reports, and `evals/scenarios.md` has 11 prompt scenarios for a person or a
+  later harness. `scripts/check.sh` runs the checker over the fixtures. It needs
+  `python3`, and installs nothing.
 - `references/azure.md` and `references/cloudflare.md`: two provider references
   built from provider documentation only. The author has no Azure or
   Cloudflare account, so nothing in them is measured. Each file starts with

@@ -196,13 +196,35 @@ only the endpoints that you find in the project. Do not ask questions. This is
 a non-interactive run.
 ```
 
+## Evals
+
+The directory `evals/` has a small kit to test the skill.
+
+- `scripts/check-report.sh REPORT...` checks a report against the format rules
+  of `references/report.md`. It prints one line for each violation and exits
+  with 1 when it finds one. It needs `python3` and no other package.
+  `--list-rules` prints the rules that it checks and the rules that it does not
+  check. A report that passes can still have a wrong status. A person or a
+  harness must check the statuses against the scenarios.
+- `evals/fixtures/` has reports that pass (`valid-*.md`) and reports that fail
+  on purpose (`invalid-<rule>-*.md`). Each invalid report breaks one rule. The
+  names in the fixtures are examples.
+- `evals/scenarios.md` has prompt scenarios for a run from start to end. Each
+  one gives the situation, the tools, the expected statuses and the traps.
+
+`scripts/check.sh` runs the checker over the fixtures.
+
 ## Files
 
 ```text
 scripts/
   check.sh                      checks of this repository
+  check-report.sh               checks a report against report.md (python3)
   selftest.sh                   self-test of the OpenSSL tests
   setup/                        optional: check-tools.sh, install-tools.sh, lib.sh
+evals/
+  scenarios.md                  prompt scenarios for a run from start to end
+  fixtures/                     valid and invalid example reports
 skills/pq-tls-audit/
   SKILL.md                      rules, terms, steps, table of reference files
   references/

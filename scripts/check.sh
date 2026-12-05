@@ -4,6 +4,9 @@
 # and that the version is the same in SKILL.md (front matter and body), plugin.json, report.md and
 # CHANGELOG.md.
 # It also checks the syntax of the scripts in scripts/ with sh -n, and runs shellcheck when it is installed.
+# It runs scripts/check-report.sh on the fixtures in evals/fixtures/: each valid-*.md must pass and each
+# invalid-*.md must fail. It also checks that a changed valid fixture fails, and that the fixtures and
+# evals/scenarios.md have no IP address, no account ID and no unknown evidence ID.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 skill=skills/pq-tls-audit
@@ -46,5 +49,45 @@ else
   echo "note: shellcheck is not installed, so it did not run"
 fi
 
-if [ "$fail" -eq 0 ]; then echo "ok: version $v_skill, all reference files and evidence IDs found"; fi
+if ! python3 -m py_compile scripts/check-report.py; then echo "SYNTAX: scripts/check-report.py"; fail=1; fi
+rm -rf scripts/__pycache__
+
+fixtures=evals/fixtures
+n_valid=0
+n_invalid=0
+for f in "$fixtures"/valid-*.md; do
+  n_valid=$((n_valid + 1))
+  if ! out=$(sh scripts/check-report.sh "$f"); then echo "FIXTURE: $f must pass and does not:"; echo "$out"; fail=1; fi
+done
+for f in "$fixtures"/invalid-*.md; do
+  n_invalid=$((n_invalid + 1))
+  if sh scripts/check-report.sh "$f" >/dev/null; then echo "FIXTURE: $f must fail and passes"; fail=1; fi
+done
+if [ "$n_valid" -lt 3 ] || [ "$n_invalid" -lt 3 ]; then echo "FIXTURE: too few fixtures ($n_valid valid, $n_invalid invalid)"; fail=1; fi
+
+# A changed copy of a valid fixture must fail. Each line is: name|sed expression.
+base=$fixtures/valid-gcp-global-alb-pq-frontend-classical-backend.md
+tmp=$(mktemp)
+while IFS='|' read -r name expr; do
+  sed "$expr" "$base" > "$tmp"
+  if sh scripts/check-report.sh "$tmp" >/dev/null; then echo "MUTATION: no violation for: $name"; fail=1; fi
+done <<'EOM'
+status value|s/| CLASSICAL | docs/| PARTIAL | docs/
+evidence kind|s/| CLASSICAL | docs/| CLASSICAL | observed/
+column name|s/| TLS policy |/| Policy |/
+section order|s/^## What to change$/## Not checked X/
+P1 with a P2 trap|s/^1\. \[P2\]/1. [P1]/
+missing share line|/Remove them before you share it/d
+summary count|s/| client-edge | 1 | 0 |/| client-edge | 0 | 1 |/
+EOM
+rm -f "$tmp"
+
+if grep -nE '(^|[^0-9.])[0-9]{1,3}(\.[0-9]{1,3}){3}([^0-9.]|$)|(^|[^0-9])[0-9]{12}([^0-9]|$)' "$fixtures"/*.md evals/scenarios.md; then
+  echo "PRIVACY: an IP address or an account ID is in an eval file"; fail=1
+fi
+for id in $(grep -oh '\bD[0-9]\+\b' "$fixtures"/valid-*.md evals/scenarios.md | sort -u); do
+  if ! grep -q "^| $id |" "$skill/references/evidence.md"; then echo "NO EVIDENCE LINE: $id (in evals)"; fail=1; fi
+done
+
+if [ "$fail" -eq 0 ]; then echo "ok: version $v_skill, all reference files and evidence IDs found, $n_valid valid and $n_invalid invalid fixtures"; fi
 exit "$fail"

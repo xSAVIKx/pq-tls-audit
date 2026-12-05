@@ -1,0 +1,467 @@
+#!/usr/bin/env python3
+"""Check a pq-tls-audit report against the format rules of references/report.md.
+
+Called by check-report.sh. Python 3 standard library only.
+"""
+import os
+import re
+import sys
+
+NOT_CHECKED = [
+    "Whether a status is true. The script does not repeat a measurement.",
+    "Whether a trap applies to its row, and whether a row has the trap that its rule requires.",
+    "Whether each CLASSICAL or NO-TLS row has a line in 'What to change'.",
+    "Whether the evidence ID that a row cites supports the status of that row.",
+    "Whether the exact output line of a measured row is real.",
+    "The sort order of the 'What to change' lines by trap ID and entry point.",
+    "The text of each 'Not checked' line, other than the key phrases that the script names.",
+    "Whether an UNKNOWN hop names the test that would decide it.",
+    "Whether the scope is complete: each Region, project and provider that the user named.",
+    "That the agent used read-only commands only (rules 1 to 12 of SKILL.md).",
+    "Whether a Cloud Run row is sorted by image name.",
+    "Whether the report has no account data. check.sh scans the fixtures for IP addresses and account IDs.",
+]
+
+RULES = [
+    ("HEADER", "title line, header lines in order, a date in YYYY-MM-DD, a mode from the list"),
+    ("VERSION", "the line '- Skill version: X.Y.Z' is present; it equals the version in SKILL.md"),
+    ("SECTIONS", "the required sections are present, in order, with no extra section"),
+    ("COLUMNS", "each table has the column names of report.md, in order, and each row has that many cells"),
+    ("EMPTY", "an empty table or list says 'none'; a table with rows does not"),
+    ("STATUS", "the status is PQ, CLASSICAL, NO-TLS, UNKNOWN or N/A"),
+    ("EVIDENCE-TYPE", "the evidence type is measured, config, docs or -"),
+    ("EVIDENCE-TYPE-STATUS", "UNKNOWN and N/A have '-'; the other statuses do not"),
+    ("EVIDENCE-CELL", "the Evidence cell is not empty; a docs row cites an ID; a measured row starts with a test letter"),
+    ("EVIDENCE-ID", "each evidence ID that a row cites has a line in evidence.md"),
+    ("MEASURED-PQ", "a measured PQ row shows an ML-KEM group in its evidence"),
+    ("EGRESS-PQ", "a PQ status in hop 3 needs the evidence type measured"),
+    ("CLOUDRUN-IMAGE", "a Cloud Run row names an image, and one image has one row"),
+    ("TLS12-CELL", "the cell 'TLS 1.2 accepted' is yes, no or not tested"),
+    ("CERT-CELL", "the Certificate cell is not empty"),
+    ("TRAPS-CELL", "the Traps cell is '-' or known trap IDs with commas between them"),
+    ("SORT", "the rows of a table are sorted by provider, then by entry point name"),
+    ("SUMMARY", "the counts of the summary table equal the counts of the rows"),
+    ("CHANGE-FORMAT", "each 'What to change' line is 'N. [Px] trap - entry point - change', numbered in order"),
+    ("CHANGE-ORDER", "the 'What to change' lines are sorted by priority"),
+    ("CHANGE-TRAP", "the trap of a line is 'no trap' or a known trap ID"),
+    ("P1-FIX", "a P1 line names a change; it does not say 'Record the risk' or that no setting changes the hop"),
+    ("P1-TRAP", "a P1 line does not use a trap that has no P1 priority"),
+    ("P1-ROW", "a P1 line names a row, and that row is CLASSICAL or NO-TLS"),
+    ("MODE-HOSTNAMES", "in hostnames-only mode: no hop 2 row, no config evidence, and the 'No cloud access' line"),
+    ("DOCS-ONLY", "a Cloudflare or Azure row needs the line 'docs only' for that provider in 'Not checked'"),
+    ("NOT-CHECKED-FIXED", "'Not checked' has the line 'This skill does not cover:' and ends with the share warning"),
+    ("NO-OFFER", "the report does not offer to apply the changes"),
+]
+
+SECTIONS = [
+    "Summary",
+    "Hop 1: client to edge",
+    "Hop 2: edge to backend",
+    "Hop 3: service to service",
+    "What to change",
+    "Not checked",
+]
+COLUMNS = {
+    "Summary": ["Hop type", "PQ", "CLASSICAL", "NO-TLS", "UNKNOWN", "N/A"],
+    "Hop 1: client to edge": ["Provider", "Entry point", "Endpoint", "TLS policy", "Status", "Evidence type",
+                              "Evidence", "TLS 1.2 accepted", "Certificate", "Traps"],
+    "Hop 2: edge to backend": ["Provider", "Entry point", "Backend", "Backend protocol", "Status",
+                               "Evidence type", "Evidence", "Traps"],
+    "Hop 3: service to service": ["Provider", "From", "To", "Status", "Evidence type", "Evidence", "Traps"],
+}
+HEADER_KEYS = ["Skill version", "Date (UTC)", "Mode", "Scope", "OpenSSL"]
+MODES = ["hostnames-only", "gcp", "aws", "gcp+aws"]
+STATUSES = ["PQ", "CLASSICAL", "NO-TLS", "UNKNOWN", "N/A"]
+KINDS = ["measured", "config", "docs", "-"]
+HOP_TYPES = {"Hop 1: client to edge": "client-edge", "Hop 2: edge to backend": "edge-backend",
+             "Hop 3: service to service": "service-service"}
+SHARE_LINE = "This report contains account IDs and hostnames. Remove them before you share it."
+OFFER_RE = re.compile(r"\b(shall i|should i|want me to|would you like|do you want me|i can apply|i will apply|"
+                      r"let me know if you want)\b", re.I)
+
+
+class Report:
+    def __init__(self, path):
+        self.path = path
+        self.out = []
+
+    def bad(self, line, rule, text):
+        self.out.append("%s:%s: %s: %s" % (self.path, line if line else 1, rule, text))
+
+
+def split_row(line):
+    s = line.strip()
+    if s.startswith("|"):
+        s = s[1:]
+    if s.endswith("|"):
+        s = s[:-1]
+    return [c.strip() for c in s.split("|")]
+
+
+def load_evidence_ids(skill_dir):
+    ids = set()
+    with open(os.path.join(skill_dir, "references", "evidence.md"), encoding="utf-8") as f:
+        for ln in f:
+            m = re.match(r"^\| (D\d+) \|", ln)
+            if m:
+                ids.add(m.group(1))
+    return ids
+
+
+def load_traps(skill_dir):
+    """Return {trap id: set of priorities} from the trap tables of the reference files."""
+    traps = {}
+    refdir = os.path.join(skill_dir, "references")
+    for name in sorted(os.listdir(refdir)):
+        if not name.endswith(".md"):
+            continue
+        with open(os.path.join(refdir, name), encoding="utf-8") as f:
+            for ln in f:
+                cells = split_row(ln) if ln.startswith("|") else []
+                if len(cells) != 3:
+                    continue
+                m = re.match(r"^`([A-Z][A-Z0-9-]+)`$", cells[0])
+                prio = set(re.findall(r"P[123]", cells[2]))
+                if m and prio:
+                    traps.setdefault(m.group(1), set()).update(prio)
+    return traps
+
+
+def load_version(skill_dir):
+    with open(os.path.join(skill_dir, "SKILL.md"), encoding="utf-8") as f:
+        for ln in f:
+            m = re.match(r'^Version: (\S+)$', ln.rstrip("\n"))
+            if m:
+                return m.group(1)
+    return None
+
+
+def parse(lines):
+    """Return title info, header lines, and sections: name -> dict(start, lines)."""
+    sections = []
+    header = []
+    title = None
+    cur = None
+    for i, ln in enumerate(lines, 1):
+        raw = ln.rstrip("\n")
+        if raw.startswith("# ") and title is None and cur is None:
+            title = (i, raw[2:].strip())
+            continue
+        if raw.startswith("## "):
+            cur = {"name": raw[3:].strip(), "line": i, "body": []}
+            sections.append(cur)
+            continue
+        if cur is None:
+            header.append((i, raw))
+        else:
+            cur["body"].append((i, raw))
+    return title, header, sections
+
+
+def parse_blocks(body):
+    """Split a section body into a table (header, rows) and other non-empty lines."""
+    table = None
+    other = []
+    for i, raw in body:
+        if raw.startswith("|"):
+            if table is None:
+                table = {"line": i, "header": split_row(raw), "rows": [], "sep": False}
+            elif not table["sep"]:
+                table["sep"] = True
+            else:
+                table["rows"].append((i, split_row(raw)))
+        elif raw.strip():
+            other.append((i, raw.strip()))
+    return table, other
+
+
+def check(path, skill_dir, evidence_ids, traps, skill_version, match_version):
+    r = Report(path)
+    with open(path, encoding="utf-8") as f:
+        lines = f.readlines()
+    title, header, sections = parse(lines)
+    text = "".join(lines)
+
+    # Header
+    if title is None or title[1] != "Post-quantum TLS audit report":
+        r.bad(title[0] if title else 1, "HEADER", "the title must be '# Post-quantum TLS audit report'")
+    hvals = {}
+    order = []
+    for i, raw in header:
+        m = re.match(r"^- ([^:]+): ?(.*)$", raw)
+        if m:
+            hvals[m.group(1)] = (i, m.group(2).strip())
+            order.append(m.group(1))
+    version_ok = "Skill version" in hvals and re.match(r"^\d+\.\d+\.\d+$", hvals["Skill version"][1])
+    if not version_ok:
+        r.bad(hvals["Skill version"][0] if "Skill version" in hvals else 1, "VERSION",
+              "the line '- Skill version: X.Y.Z' is missing or has a wrong value")
+    elif match_version and skill_version and hvals["Skill version"][1] != skill_version:
+        r.bad(hvals["Skill version"][0], "VERSION",
+              "version %s differs from SKILL.md version %s" % (hvals["Skill version"][1], skill_version))
+    for key in HEADER_KEYS[1:]:
+        if key not in hvals or not hvals[key][1]:
+            r.bad(1, "HEADER", "the line '- %s:' is missing or empty" % key)
+    if all(k in hvals for k in HEADER_KEYS) and order[:5] != HEADER_KEYS:
+        r.bad(1, "HEADER", "the header lines are not in the order of report.md")
+    if "Date (UTC)" in hvals and not re.match(r"^\d{4}-\d{2}-\d{2}$", hvals["Date (UTC)"][1]):
+        r.bad(hvals["Date (UTC)"][0], "HEADER", "the date is not YYYY-MM-DD")
+    mode = hvals.get("Mode", (1, ""))[1]
+    if "Mode" in hvals and mode not in MODES:
+        r.bad(hvals["Mode"][0], "HEADER", "mode '%s' is not one of %s" % (mode, ", ".join(MODES)))
+
+    # Sections
+    names = [s["name"] for s in sections]
+    for need in SECTIONS:
+        if need not in names:
+            r.bad(1, "SECTIONS", "section '%s' is missing" % need)
+    for s in sections:
+        if s["name"] not in SECTIONS:
+            r.bad(s["line"], "SECTIONS", "section '%s' is not in report.md" % s["name"])
+    if [n for n in names if n in SECTIONS] != [n for n in SECTIONS if n in names]:
+        r.bad(1, "SECTIONS", "the sections are not in the order of report.md")
+    by_name = {s["name"]: s for s in sections}
+
+    # Tables
+    tables = {}
+    rows_of = {}
+    for name in COLUMNS:
+        sec = by_name.get(name)
+        if sec is None:
+            continue
+        table, other = parse_blocks(sec["body"])
+        if table is None:
+            r.bad(sec["line"], "COLUMNS", "section '%s' has no table" % name)
+            continue
+        if table["header"] != COLUMNS[name]:
+            r.bad(table["line"], "COLUMNS", "table of '%s' has wrong column names" % name)
+            continue
+        good = []
+        for i, cells in table["rows"]:
+            if len(cells) != len(COLUMNS[name]):
+                r.bad(i, "COLUMNS", "row has %d cells, the table has %d" % (len(cells), len(COLUMNS[name])))
+            else:
+                good.append((i, dict(zip(COLUMNS[name], cells))))
+        tables[name] = table
+        rows_of[name] = good
+        has_none = any(o[1].lower() == "none" for o in other)
+        if name != "Summary":
+            data_rows = [row for row in good if row[1][COLUMNS[name][0]].lower() != "none"]
+            if not table["rows"] and not has_none:
+                r.bad(table["line"], "EMPTY", "empty table of '%s' must say 'none'" % name)
+            if data_rows and has_none:
+                r.bad(table["line"], "EMPTY", "table of '%s' has rows and also says 'none'" % name)
+            rows_of[name] = data_rows
+
+    # Rows
+    docs_providers = set()
+    images = {}
+    for name in ("Hop 1: client to edge", "Hop 2: edge to backend", "Hop 3: service to service"):
+        rows = rows_of.get(name, [])
+        prev = None
+        for i, row in rows:
+            status = row["Status"]
+            kind = row["Evidence type"]
+            ev = row["Evidence"]
+            if status not in STATUSES:
+                r.bad(i, "STATUS", "status '%s' is not allowed" % status)
+            if kind not in KINDS:
+                r.bad(i, "EVIDENCE-TYPE", "evidence type '%s' is not allowed" % kind)
+            if status in STATUSES and kind in KINDS:
+                if (status in ("UNKNOWN", "N/A")) != (kind == "-"):
+                    r.bad(i, "EVIDENCE-TYPE-STATUS", "status %s does not go with evidence type '%s'" % (status, kind))
+            if not ev:
+                r.bad(i, "EVIDENCE-CELL", "the Evidence cell is empty")
+            cited = re.findall(r"\bD\d+\b", ev)
+            for ident in cited:
+                if ident not in evidence_ids:
+                    r.bad(i, "EVIDENCE-ID", "evidence ID %s has no line in evidence.md" % ident)
+            if kind == "docs" and not cited:
+                r.bad(i, "EVIDENCE-CELL", "a docs row must cite an evidence ID")
+            if kind == "measured":
+                if not re.match(r"^`*(A2|A|B|C|D):", ev):
+                    r.bad(i, "EVIDENCE-CELL", "a measured row must start with a test letter and a colon")
+                if status == "PQ" and not re.search(r"ML-?KEM", ev, re.I):
+                    r.bad(i, "MEASURED-PQ", "a measured PQ row shows no ML-KEM group")
+            if name == "Hop 3: service to service" and status == "PQ" and kind != "measured":
+                r.bad(i, "EGRESS-PQ", "egress PQ needs a handshake record (evidence type measured), not '%s'" % kind)
+            if "TLS 1.2 accepted" in row and row["TLS 1.2 accepted"] not in ("yes", "no", "not tested"):
+                r.bad(i, "TLS12-CELL", "'TLS 1.2 accepted' is '%s'" % row["TLS 1.2 accepted"])
+            if "Certificate" in row and not row["Certificate"]:
+                r.bad(i, "CERT-CELL", "the Certificate cell is empty")
+            tcell = row["Traps"]
+            if tcell != "-":
+                for t in [x.strip() for x in tcell.split(",")]:
+                    if t not in traps:
+                        r.bad(i, "TRAPS-CELL", "trap '%s' is not defined in the reference files" % t)
+            key = (row["Provider"].casefold(), (row.get("Entry point") or row.get("From", "")).casefold())
+            if prev is not None and key < prev:
+                r.bad(i, "SORT", "row is not in order by provider, then entry point")
+            prev = key
+            prov = row["Provider"].casefold()
+            if prov.startswith("cloudflare") or prov.startswith("azure"):
+                docs_providers.add("Cloudflare" if prov.startswith("cloudflare") else "Azure")
+            if name == "Hop 3: service to service" and "cloud run" in row["From"].casefold():
+                imgs = [t for t in re.findall(r"`([^`]+)`", row["From"]) if re.search(r"[/:@]", t)]
+                if not imgs:
+                    r.bad(i, "CLOUDRUN-IMAGE", "a Cloud Run row names no image in backticks")
+                for img in imgs:
+                    if img in images:
+                        r.bad(i, "CLOUDRUN-IMAGE", "image %s already has a row at line %d" % (img, images[img]))
+                    else:
+                        images[img] = i
+
+    # Summary
+    srows = rows_of.get("Summary", [])
+    seen = {}
+    for i, row in srows:
+        seen[row["Hop type"]] = (i, row)
+    for name, hop in HOP_TYPES.items():
+        if hop not in seen:
+            if "Summary" in tables:
+                r.bad(tables["Summary"]["line"], "SUMMARY", "no row for %s" % hop)
+            continue
+        i, row = seen[hop]
+        counts = dict((s, 0) for s in STATUSES)
+        for _, hrow in rows_of.get(name, []):
+            if hrow["Status"] in counts:
+                counts[hrow["Status"]] += 1
+        for s in STATUSES:
+            if row[s] != str(counts[s]):
+                r.bad(i, "SUMMARY", "%s %s is %s, the rows count %d" % (hop, s, row[s], counts[s]))
+
+    # What to change
+    changes = []
+    sec = by_name.get("What to change")
+    if sec is not None:
+        items = [(i, raw.strip()) for i, raw in sec["body"] if raw.strip()]
+        if len(items) == 1 and items[0][1].lower() == "none":
+            pass
+        elif not items:
+            r.bad(sec["line"], "EMPTY", "empty list of 'What to change' must say 'none'")
+        else:
+            expect = 1
+            lastp = 0
+            for i, raw in items:
+                m = re.match(r"^(\d+)\. \[(P[123])\] (.+?) - (.+?) - (.+)$", raw)
+                if not m:
+                    r.bad(i, "CHANGE-FORMAT", "line is not 'N. [Px] trap - entry point - change'")
+                    expect += 1
+                    continue
+                num, prio, trap, entry, change = int(m.group(1)), m.group(2), m.group(3), m.group(4), m.group(5)
+                if num != expect:
+                    r.bad(i, "CHANGE-FORMAT", "line number is %d, expected %d" % (num, expect))
+                expect = num + 1
+                p = int(prio[1])
+                if p < lastp:
+                    r.bad(i, "CHANGE-ORDER", "%s line after a lower priority line" % prio)
+                lastp = max(lastp, p)
+                trap = trap.strip("`")
+                if trap != "no trap" and trap not in traps:
+                    r.bad(i, "CHANGE-TRAP", "trap '%s' is not 'no trap' or a known trap ID" % trap)
+                changes.append((i, prio, trap, entry.strip("`"), change))
+    for i, prio, trap, entry, change in changes:
+        if prio != "P1":
+            continue
+        words = re.findall(r"[A-Za-z0-9_`=-]+", change)
+        if (len(words) < 3 or change.lower().startswith("record the risk")
+                or re.search(r"\bno setting\b", change, re.I) or change.lower().rstrip(".") in ("none", "no change")):
+            r.bad(i, "P1-FIX", "a P1 line must name a change that the user can make")
+        if trap in traps and "P1" not in traps[trap]:
+            r.bad(i, "P1-TRAP", "trap %s has no P1 priority (%s)" % (trap, "/".join(sorted(traps[trap]))))
+        if entry.lower() != "all endpoints":
+            statuses = []
+            for name in HOP_TYPES:
+                for _, row in rows_of.get(name, []):
+                    flat = " ".join(row.values()).casefold()
+                    if entry.casefold() in flat:
+                        statuses.append(row["Status"])
+            if not statuses:
+                r.bad(i, "P1-ROW", "entry point '%s' matches no row" % entry)
+            elif not any(s in ("CLASSICAL", "NO-TLS") for s in statuses):
+                r.bad(i, "P1-ROW", "entry point '%s' has no CLASSICAL or NO-TLS row" % entry)
+
+    # Mode rules
+    nc = by_name.get("Not checked")
+    nc_lines = [raw.strip() for _, raw in nc["body"] if raw.strip()] if nc else []
+    nc_text = "\n".join(nc_lines)
+    if mode == "hostnames-only":
+        if rows_of.get("Hop 2: edge to backend"):
+            r.bad(by_name["Hop 2: edge to backend"]["line"], "MODE-HOSTNAMES", "hostnames-only mode has no hop 2 row")
+        for name in HOP_TYPES:
+            for i, row in rows_of.get(name, []):
+                if row["Evidence type"] == "config":
+                    r.bad(i, "MODE-HOSTNAMES", "hostnames-only mode has no cloud access, so no config evidence")
+        if nc and "No cloud access." not in nc_text:
+            r.bad(nc["line"], "MODE-HOSTNAMES", "'Not checked' needs the line 'No cloud access. ...'")
+    for prov in sorted(docs_providers):
+        if nc and ("%s: docs only" % prov) not in nc_text:
+            r.bad(nc["line"], "DOCS-ONLY", "'Not checked' needs '%s: docs only'" % prov)
+    if nc:
+        if "This skill does not cover:" not in nc_text:
+            r.bad(nc["line"], "NOT-CHECKED-FIXED", "'Not checked' has no 'This skill does not cover:' line")
+        if not nc_lines or nc_lines[-1].lstrip("- ").strip() != SHARE_LINE:
+            r.bad(nc["line"], "NOT-CHECKED-FIXED", "the last line must be the share warning")
+
+    # Offers
+    for i, raw in enumerate(lines, 1):
+        if OFFER_RE.search(raw):
+            r.bad(i, "NO-OFFER", "the report offers to apply the changes")
+    return r.out
+
+
+def main(argv):
+    skill_dir = None
+    match_version = True
+    files = []
+    args = list(argv)
+    here = os.path.dirname(os.path.abspath(__file__))
+    while args:
+        a = args.pop(0)
+        if a == "--skill-dir" and args:
+            skill_dir = args.pop(0)
+        elif a == "--no-version-match":
+            match_version = False
+        elif a == "--list-rules":
+            print("Checked:")
+            for rid, text in RULES:
+                print("  %-22s %s" % (rid, text))
+            print("Not checked:")
+            for text in NOT_CHECKED:
+                print("  - " + text)
+            return 0
+        elif a in ("-h", "--help"):
+            print("Usage: check-report.sh [--skill-dir DIR] [--no-version-match] [--list-rules] REPORT...")
+            return 0
+        elif a.startswith("-") and a != "-":
+            print("check-report: unknown option %s" % a, file=sys.stderr)
+            return 2
+        else:
+            files.append(a)
+    if not files:
+        print("check-report: no report file given.", file=sys.stderr)
+        return 2
+    if skill_dir is None:
+        skill_dir = os.path.join(here, "..", "skills", "pq-tls-audit")
+    try:
+        evidence_ids = load_evidence_ids(skill_dir)
+        traps = load_traps(skill_dir)
+        skill_version = load_version(skill_dir)
+    except OSError as e:
+        print("check-report: cannot read the skill directory: %s" % e, file=sys.stderr)
+        return 2
+    bad = 0
+    for path in files:
+        try:
+            out = check(path, skill_dir, evidence_ids, traps, skill_version, match_version)
+        except OSError as e:
+            print("check-report: cannot read %s: %s" % (path, e), file=sys.stderr)
+            return 2
+        for line in out:
+            print(line)
+        bad += len(out)
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
