@@ -203,7 +203,11 @@ of Cloudflare (rule 5).
    a hybrid group gets the error 525 (D65). A working connection is `PQ`,
    evidence type `docs`, evidence `D65`. An origin that fails with 525 is not
    a handshake result. Write the status `UNKNOWN` from docs, evidence `D65`,
-   and add the trap `CF-COMPLIANCE-525`. A requirement `["fips"]` makes
+   and add the trap `CF-COMPLIANCE-525`. If you or the user saw the 525 (a
+   log, a Logpush record or a response), the failure is measured. Then write
+   the status `UNKNOWN`, the evidence type `measured`, a `log:` evidence cell
+   that ends with "the handshake fails, traffic does not flow", and the traps
+   `CF-COMPLIANCE-525, HANDSHAKE-FAILS` (`SKILL.md`, "A hop that fails"). A requirement `["fips"]` makes
    Cloudflare advertise only FIPS-approved curves (D73). The pages that were
    read do not say if `X25519MLKEM768` is one of them. The status of a
    `["fips"]` zone is `UNKNOWN` from docs, evidence `D65, D73`.
@@ -236,7 +240,8 @@ of Cloudflare (rule 5).
 4. A compliance requirement `["pqh"]` makes a destination without hybrid
    support fail with 525, also for a third-party API (D65, D67). Add the
    trap `CF-COMPLIANCE-525` for each destination that fails or that you did
-   not test.
+   not test. For a 525 that you saw, also use `HANDSHAKE-FAILS` (rule 7 of
+   the zone rules above).
 5. A Worker that does not run under a zone of the user (for example, a
    `workers.dev`-only Worker): the status is `UNKNOWN` from docs, evidence
    `D67`. The pages that were read describe Workers "running under your zone".

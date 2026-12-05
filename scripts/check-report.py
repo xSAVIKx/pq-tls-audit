@@ -16,7 +16,8 @@ NOT_CHECKED = [
     "Whether the final group in a log or capture cell is an ML-KEM group. MEASURED-PQ only looks for the text ML-KEM in the cell.",
     "The sort order of the 'What to change' lines by trap ID and entry point.",
     "The text of each 'Not checked' line, other than the key phrases that the script names.",
-    "Whether an UNKNOWN hop names the test that would decide it.",
+    "Whether an UNKNOWN hop names the test that would decide it (a HANDSHAKE-FAILS hop has no such test).",
+    "Whether a row that gives CLASSICAL for a failed hop has the note or the trap. HANDSHAKE-STATUS finds only the row that has one of them.",
     "Whether the scope is complete: each Region, project and provider that the user named.",
     "That the agent used read-only commands only (rules 1 to 12 of SKILL.md).",
     "Whether a Cloud Run row is sorted by image name.",
@@ -31,7 +32,8 @@ RULES = [
     ("EMPTY", "an empty table or list says 'none'; a table with rows does not"),
     ("STATUS", "the status is PQ, CLASSICAL, NO-TLS, UNKNOWN or N/A"),
     ("EVIDENCE-TYPE", "the evidence type is measured, config, docs or -"),
-    ("EVIDENCE-TYPE-STATUS", "UNKNOWN and N/A have '-'; the other statuses do not"),
+    ("EVIDENCE-TYPE-STATUS", "UNKNOWN and N/A have '-'; the other statuses do not; a row with the trap HANDSHAKE-FAILS has measured"),
+    ("HANDSHAKE-STATUS", "the trap HANDSHAKE-FAILS and the note 'the handshake fails, traffic does not flow' go together, and the status is UNKNOWN, never CLASSICAL"),
     ("EVIDENCE-CELL", "the Evidence cell is not empty; a docs row cites an ID; a measured row starts with a test letter, log: or capture:"),
     ("EVIDENCE-ID", "each evidence ID that a row cites has a line in evidence.md"),
     ("MEASURED-PQ", "a measured PQ row shows an ML-KEM group in its evidence"),
@@ -47,7 +49,7 @@ RULES = [
     ("CHANGE-TRAP", "the trap of a line is 'no trap' or a known trap ID"),
     ("P1-FIX", "a P1 line names a change; it does not say 'Record the risk' or that no setting changes the hop"),
     ("P1-TRAP", "a P1 line does not use a trap that has no P1 priority"),
-    ("P1-ROW", "a P1 line names a row, and that row is CLASSICAL or NO-TLS"),
+    ("P1-ROW", "a P1 line names a row, and that row is CLASSICAL or NO-TLS (or UNKNOWN with the trap HANDSHAKE-FAILS)"),
     ("MODE-HOSTNAMES", "in hostnames-only mode: no hop 2 row, no config evidence, and the 'No cloud access' line"),
     ("DOCS-ONLY", "a Cloudflare or Azure row with docs evidence needs the line 'docs only' for that provider"),
     ("BACKEND-PQ-CONFIG", "a hop 2 row is not PQ with the evidence type config"),
@@ -88,6 +90,7 @@ def mode_ok(mode):
 
 def is_separator(cells):
     return bool(cells) and all(re.match(r"^:?-{3,}:?$", c) for c in cells)
+FAIL_NOTE = "the handshake fails, traffic does not flow"
 STATUSES = ["PQ", "CLASSICAL", "NO-TLS", "UNKNOWN", "N/A"]
 KINDS = ["measured", "config", "docs", "-"]
 HOP_TYPES = {"Hop 1: client to edge": "client-edge", "Hop 2: edge to backend": "edge-backend",
@@ -292,8 +295,17 @@ def check(path, skill_dir, evidence_ids, traps, skill_version, match_version):
             if kind not in KINDS:
                 r.bad(i, "EVIDENCE-TYPE", "evidence type '%s' is not allowed" % kind)
             if status in STATUSES and kind in KINDS:
-                if (status in ("UNKNOWN", "N/A")) != (kind == "-"):
+                failed = "HANDSHAKE-FAILS" in row["Traps"]
+                if failed:
+                    if kind != "measured":
+                        r.bad(i, "EVIDENCE-TYPE-STATUS", "a HANDSHAKE-FAILS row has evidence type measured, not '%s'" % kind)
+                elif (status in ("UNKNOWN", "N/A")) != (kind == "-"):
                     r.bad(i, "EVIDENCE-TYPE-STATUS", "status %s does not go with evidence type '%s'" % (status, kind))
+            note = FAIL_NOTE in ev.casefold()
+            if ("HANDSHAKE-FAILS" in row["Traps"]) != note:
+                r.bad(i, "HANDSHAKE-STATUS", "the trap HANDSHAKE-FAILS and the note '%s' go together" % FAIL_NOTE)
+            if (note or "HANDSHAKE-FAILS" in row["Traps"]) and status != "UNKNOWN":
+                r.bad(i, "HANDSHAKE-STATUS", "a hop where the handshake fails is UNKNOWN, not %s" % status)
             if not ev:
                 r.bad(i, "EVIDENCE-CELL", "the Evidence cell is empty")
             cited = re.findall(r"\bD\d+\b", ev)
@@ -407,7 +419,8 @@ def check(path, skill_dir, evidence_ids, traps, skill_version, match_version):
                 for _, row in rows_of.get(name, []):
                     flat = " ".join(row.values()).casefold()
                     if entry.casefold() in flat:
-                        statuses.append(row["Status"])
+                        failed = row["Status"] == "UNKNOWN" and trap == "HANDSHAKE-FAILS" and "HANDSHAKE-FAILS" in row["Traps"]
+                        statuses.append("CLASSICAL" if failed else row["Status"])
             if not statuses:
                 r.bad(i, "P1-ROW", "entry point '%s' matches no row" % entry)
             elif not any(s in ("CLASSICAL", "NO-TLS") for s in statuses):

@@ -281,6 +281,11 @@ where they are used.
    `CLASSICAL`. The client gets no sign of it.
 2. With the ML-KEM-only list, the hop to a classical origin fails (HTTP 503).
    The list is not a PQ hop for that origin. Do not write `PQ` from the list.
+   The handshake fails and no group is negotiated, so do not write
+   `CLASSICAL` either. The status is `UNKNOWN`, the evidence type is
+   `measured` (a `log:` cell), the trap is `HANDSHAKE-FAILS` (P1), and the
+   `Evidence` cell ends with "the handshake fails, traffic does not flow"
+   (`SKILL.md`, "A hop that fails").
 3. A TLS 1.2 origin with an ECDSA P-256 certificate failed with both lists
    (`no shared cipher`). The cause is the certificate curve. See the next part
    (D94).
@@ -304,7 +309,9 @@ list. The cells give the HTTP status and the curve of the hop.
 | `[X25519MLKEM768, P-256]` | 200, `secp256r1` | 503 (no shared group) | 200, `secp256r1` |
 | `[X25519MLKEM768, X25519, P-256]` | 200, `x25519` | 200, `x25519` | 200, `x25519` |
 
-1. Every 503 had the origin log `no shared cipher`.
+1. Every 503 had the origin log `no shared cipher`. Each 503 cell is a failed
+   hop: the status is `UNKNOWN` with the trap `HANDSHAKE-FAILS`. Each 200 cell
+   is a `CLASSICAL` hop.
 2. The certificate-curve explanation is confirmed. The ECDSA origin shares
    `x25519` with the list `[X25519MLKEM768, X25519]`, and the hop still failed.
    The same list worked with an RSA certificate. The ECDSA hop worked when the
