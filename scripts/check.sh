@@ -15,7 +15,8 @@ for f in "$skill"/references/*.md; do
   name="references/$(basename "$f")"
   if ! grep -q "$name" "$skill/SKILL.md"; then echo "NOT NAMED in SKILL.md: $name"; fail=1; fi
 done
-for id in $(grep -oh '\bD[0-9]\+\b' "$skill"/references/*.md "$skill/SKILL.md" | sort -u); do
+# grep -owE is POSIX. The GNU forms \b and \+ match nothing in the grep of macOS.
+for id in $(grep -ohwE 'D[0-9]+' "$skill"/references/*.md "$skill/SKILL.md" | sort -u); do
   if ! grep -q "^| $id |" "$skill/references/evidence.md"; then echo "NO EVIDENCE LINE: $id"; fail=1; fi
 done
 
