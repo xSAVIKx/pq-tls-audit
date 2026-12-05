@@ -2,7 +2,7 @@
 name: pq-tls-audit
 description: Read-only audit of post-quantum TLS (ML-KEM, X25519MLKEM768 hybrid key exchange) on GCP and AWS, hop by hop. Use when the user asks if a site, load balancer, CDN, API or serverless service is quantum-safe or post-quantum, asks for a PQ TLS, PQC or ML-KEM check of Google Cloud load balancers, Cloud Run, Cloud CDN, AWS ALB, NLB, CloudFront, API Gateway, Lambda function URLs or the outgoing TLS of Cloud Run and Lambda code, or gives hostnames to test with openssl s_client. Checks client to edge, edge to backend and service to service, and prints a fixed-format report. It changes nothing.
 license: MIT
-compatibility: Needs a shell with openssl 3.5 or later. Needs gcloud for GCP and aws for AWS. Uses grep, date, jq and timeout (gtimeout on macOS). dig and docker are optional.
+compatibility: Needs a shell with openssl 3.5 or later. Needs gcloud for GCP and aws for AWS. Uses grep, date, jq and timeout (gtimeout on macOS). dig and docker are optional. Needs a file write tool only if the user wants the report in a file.
 metadata:
   version: "1.0.0"
   author: Yurii Serhiichuk
@@ -31,7 +31,8 @@ request in the same conversation.
    commands of `references/egress.md` and of `references/openssl-tests.md`
    are also permitted. You can filter the
    output with `grep` and `jq`, and you can limit the time of a command with
-   `timeout` (`gtimeout` on macOS).
+   `timeout` (`gtimeout` on macOS). If the user asks for the report in a file, write that one file
+   with your file write tool (`Write` in Claude Code). Write no other file.
 2. Do not run an `aws ... get-*` or `aws ... list-*` command that this skill
    does not name, unless it reads a resource from the inventory. Some of these
    commands read secrets or write files. If a reference file gives a `--query`
@@ -60,7 +61,9 @@ request in the same conversation.
     for each text. Use `--format=json` with no field list in parentheses. A
     permission allowlist can refuse a compound command.
 11. Read the files of this skill with your file read tool, not with `grep`
-    or `cat`. If you got this file from a URL, use your URL read tool. Do not print environment variables with `echo`, `env` or
+    or `cat`. If you got this file from a URL, get each reference file with
+    the same URL read tool, or with `curl -fsSL`, from the same base URL and
+    the same version tag only. This is the only permitted use of `curl`. Do not print environment variables with `echo`, `env` or
     `printenv`. If the user names an AWS profile, add `--profile NAME` to
     each `aws` command. `aws configure list` shows the active profile and
     Region.
@@ -111,7 +114,8 @@ Evidence types. Use these values and no others.
 6. Decide the status, the evidence and the traps of each hop with the rules of
    the provider file. A provider file can send you to a second file. Read
    that file too.
-7. Read `references/report.md`. Print the report in that format.
+7. Read `references/report.md`. Print the report in that format. If the user
+   asks for a file, also write the report to that file (rule 1).
 
 ## Find the scope
 

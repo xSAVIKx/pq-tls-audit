@@ -96,7 +96,9 @@ silicon, or `"Bash(/usr/local/opt/openssl@3/bin/openssl:*)"` on Intel.
 
 An allowlist entry for `gcloud` or `aws` also permits commands that write.
 This is one more reason to use read-only credentials. Add `"Bash(docker:*)"`
-only if you want the image checks.
+only if you want the image checks. Add `"Write"` only if you want the report
+in a file, for example `./report.md`. Without it, the agent prints the
+report and cannot write the file.
 
 **Secrets in the inventory.** Read-only credentials can read some secrets.
 `ReadOnlyAccess` lets the agent read the environment variables of Lambda
@@ -179,8 +181,8 @@ for my GCP project and the hostnames example.com and api.example.com.
 ```
 
 That file tells the agent to read `SKILL.md` of a fixed version from this
-repository. The agent needs a tool that can read a URL. If your agent has a
-permission allowlist, also permit that tool.
+repository. The agent needs a tool that can read a URL, or `curl`. If your
+agent has a permission allowlist, also permit that tool.
 
 ## A run with no person to answer
 

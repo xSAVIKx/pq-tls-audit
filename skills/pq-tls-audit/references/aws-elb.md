@@ -22,9 +22,15 @@ in scope.
 Do not write rows for a load balancer with `Type` `gateway`. `report.md`
 names Gateway Load Balancers in "Not checked".
 
+This skill does not cover App Runner and Global Accelerator, and the author
+did not measure them. If the user names one of them, the status is `UNKNOWN`.
+Ask the user for a hostname to test with `openssl-tests.md`.
+
 ## Rules for the `client-edge` hop
 
-Do these rules for each listener.
+Do these rules for each listener. Rules 1 to 6 are the same for an `HTTPS`
+listener of an Application Load Balancer and for a `TLS` listener of a
+Network Load Balancer. The author measured the two types (D8, D50).
 
 1. Read `SslPolicy` of each `HTTPS` or `TLS` listener. A policy with `-PQ-` in
    its name offers a post-quantum key exchange to TLS 1.3 clients. A policy
@@ -39,10 +45,17 @@ Do these rules for each listener.
    and the CDK. The console default is
    `ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09`. The 2016-08 policy has no
    TLS 1.3. Tests A, A2 and B do not complete against it, and the listener
-   closes the connection with no alert. Test C completes.
+   closes the connection with no alert. Test C completes. A `TLS` listener
+   of a Network Load Balancer that the CLI made with no `--ssl-policy` had
+   this policy and gave these results (D50).
 4. A policy without `TLS13-1-3` in its name also accepts TLS versions older
    than 1.3. Add the trap `TLS12-ACCEPTED`. Confirm with test C if you can.
 5. For a public listener, the result of `openssl-tests.md` decides the status.
+   A `TLS` listener of a Network Load Balancer on
+   `ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09` negotiated `X25519MLKEM768`
+   in tests A and B, and refused pure `MLKEM1024` (D50). The change of the
+   policy needed approximately 50 seconds to apply in that one measurement.
+   If the result is not the same as the configuration, test again later.
 6. If you cannot run the tests of `openssl-tests.md` for a listener with a `-PQ-` policy, the status
    is `PQ`, evidence type `config`. Add the note "for clients that offer an
    ML-KEM group with TLS 1.3".
@@ -50,10 +63,15 @@ Do these rules for each listener.
    `redirect` actions to HTTPS.
 8. A `TCP` or `TCP_UDP` listener of a Network Load Balancer does not
    terminate TLS. The target is the TLS endpoint, and the `edge-backend` hop
-   is `N/A`. Test the TCP port of the listener with `openssl-tests.md`. The
-   result is the result of the target. No setting of the load balancer
-   changes it. Add the note "TCP listener: the target terminates TLS".
-9. Write no row for a `UDP`, `QUIC` or `TCP_QUIC` listener. The tests
+   is `N/A`. The TLS session is end to end between the client and the target.
+   In the measurement of a `TCP` listener, the target received the
+   ClientHello of the client, and the client received the certificate of the
+   target (D52). Test the TCP port of the listener with `openssl-tests.md`.
+   The result is the result of the target. No setting of the load balancer
+   changes it. Add the note "TCP listener: the target terminates TLS". A
+   `PQ` status needs a target that supports the group. A `TCP_UDP` listener
+   was not measured.
+9. Write no row for a `UDP`, `QUIC` or `TCP_QUIC` listener (D78). The tests
    of `openssl-tests.md` use TLS over TCP, and this skill does not cover
    QUIC. Write the listener in "Not checked".
 10. Classic Load Balancer: read `Protocol` of each listener in
@@ -102,7 +120,8 @@ Use the first rule that matches.
 2. `TargetType` is `lambda`: the load balancer calls the Lambda API. Status
    `UNKNOWN`.
 3. `HTTPS` or `TLS`, and no listener has a `-PQ-` policy: status `CLASSICAL`,
-   evidence type `docs`, evidence `D2` or `D3`.
+   evidence type `docs`, evidence `D2, D8` for an Application Load Balancer
+   or `D3, D51` for a Network Load Balancer.
 4. `HTTPS` or `TLS`, a listener has an `RFC9151` policy and no listener has
    a `CNSA2` policy: status `CLASSICAL`, evidence type `docs`, evidence
    `D2, D8`, or `D3, D8` for a Network Load Balancer. If another listener has a `-PQ-` policy, add the trap
@@ -132,13 +151,27 @@ Use the first rule that matches.
    evidence type `-`. In the `Evidence` cell, write `SslPolicy=NAME` and "the
    load balancer offers the hybrid groups (D2, D8); the hop is PQ only if the
    target accepts TLS 1.3 with one of them; a handshake log of the target
-   decides". For a Network Load Balancer, write `D3, D8` in place of
+   decides". For a Network Load Balancer, write `D3, D51` in place of
    `D2, D8`. An offer of the load balancer does not prove `PQ`. In "What to
    change", add a P3 line: "confirm the negotiated group in a handshake log
    of the target".
-8. D8 is a measurement of an Application Load Balancer. For a Network Load
-   Balancer, use the same rules and add the note "measured on an Application
-   Load Balancer only".
+8. The hop from a Network Load Balancer to a `TLS` target follows the policy
+   of the listener, as for an Application Load Balancer. D51 is a
+   measurement of a Network Load Balancer with one `TLS` listener:
+   - Listener on `ELBSecurityPolicy-2016-08`: the load balancer offered
+     TLS 1.2 only, with `secp256r1`, `secp384r1` and `secp521r1`.
+   - Listener on `ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09`: the load
+     balancer offered the three hybrid groups with a key share for
+     `X25519MLKEM768`. The target negotiated `X25519MLKEM768` over TLS 1.3.
+   - The offer to the target was the same for a post-quantum client, a
+     classical client and a TLS 1.2 client. The client does not change this
+     hop.
+
+   A Network Load Balancer with more than one `TLS` listener was not
+   measured. For that case, use rules 3 to 7 and add the note "the mixed
+   listener cases were measured on an Application Load Balancer only". The
+   target in D51 supported `X25519MLKEM768`. A target without ML-KEM was
+   not measured, so rule 7 stays `UNKNOWN`.
 9. Classic Load Balancer: read `InstanceProtocol` of each listener in
    `ListenerDescriptions`. A `TCP` listener with `InstanceProtocol` `TCP` is
    `N/A`. For each other listener, `InstanceProtocol` `HTTP` or `TCP` is
@@ -148,7 +181,10 @@ Use the first rule that matches.
 
 The load balancer logs do not show the handshake with the target. The
 connection log of an Application Load Balancer shows the group of the client
-handshake in the field `tls_keyexchange`.
+handshake in the field `tls_keyexchange`. The author read that field in a
+measurement. The access log of a `TLS` listener of a Network Load Balancer
+also has the field `tls_keyexchange` (D78). The author did not read that
+log.
 
 ## Traps
 
@@ -160,4 +196,4 @@ handshake in the field `tls_keyexchange`.
 
 ## Evidence
 
-This file uses D2, D3, D5 and D8 of `evidence.md`.
+This file uses D2, D3, D5, D8, D50, D51, D52 and D78 of `evidence.md`.
