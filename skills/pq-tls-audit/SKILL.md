@@ -139,7 +139,7 @@ from a URL, get each reference file from the same base URL.
 | File | Read it when | Detection command |
 | --- | --- | --- |
 | `references/openssl-tests.md` | Always | none |
-| `references/gcp.md` | GCP is in scope | `gcloud auth list --quiet` |
+| `references/gcp.md` | GCP is in scope. It has the rules for the global, regional, internal and classic Application Load Balancers, the proxy Network Load Balancers, backend buckets and GKE Gateway. | `gcloud auth list --quiet` |
 | `references/gcp-cloud-run.md` | GCP is in scope and a Cloud Run service or job exists | `gcloud run services list` and `gcloud run jobs list`, with `--project=PROJECT_ID --format=json --quiet` and a pipe into `jq length`. A result of `0` means "no resources of that type". Without the pipe, the output contains the environment variables of the containers. |
 | `references/gcp-cloud-cdn.md` | GCP is in scope and a backend service has `enableCDN: true` or a backend bucket has `enableCdn: true` | `gcloud compute backend-services list` and `gcloud compute backend-buckets list`, with `--project=PROJECT_ID --format=json --quiet` |
 | `references/aws-elb.md` | AWS is in scope and a load balancer exists | `aws elbv2 describe-load-balancers --region REGION` and `aws elb describe-load-balancers --region REGION` |
