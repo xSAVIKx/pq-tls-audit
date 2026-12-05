@@ -158,7 +158,7 @@ from a URL, get each reference file from the same base URL.
 | `references/azure.md` | The user names an Azure service: Front Door, Application Gateway, API Management, App Service, Container Apps or Load Balancer. UNVERIFIED, docs only. | `az account show --query id --output tsv` |
 | `references/cloudflare.md` | The user names Cloudflare: the proxy, the origin connection, Workers, Tunnel or Spectrum. UNVERIFIED, docs only. | none; the user names it, or the hostname resolves to Cloudflare |
 | `references/egress.md` | A Cloud Run service or job exists, a Lambda function exists, or the user names a workload that calls an HTTPS endpoint | The commands of the two lines for Cloud Run and Lambda |
-| `references/proxies.md` | The user runs nginx, HAProxy, Caddy, Envoy or Traefik on a VM, in Kubernetes or as an origin | none; the user names the proxy |
+| `references/proxies.md` | The user runs nginx, HAProxy, Caddy, Envoy or Traefik on a VM, in Kubernetes or as an origin. Also when a proxy sends to an origin that may have no ML-KEM ("When the origin has no ML-KEM") | none; the user names the proxy |
 | `references/kubernetes.md` | The user runs a Kubernetes ingress controller or a service mesh: ingress-nginx, Envoy Gateway, Istio (gateway, sidecar, ambient), Traefik as ingress, or Linkerd | none; the user names the data plane, or `kubectl get pods -A` shows it (with the permission of the user) |
 | `references/evidence.md` | A rule gives an evidence ID such as `D4`, and you want the statement or its source | none |
 | `references/report.md` | Before you write the report | none |
