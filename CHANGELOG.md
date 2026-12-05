@@ -105,6 +105,22 @@ independent review of this branch.
 - `scripts/selftest.sh`: checks the parsing rules of `openssl-tests.md`, a local
   `openssl s_server` with and without ML-KEM, and public endpoints.
 - `scripts/check.sh`: runs `sh -n` and `shellcheck` on the scripts.
+- Tests of `scripts/setup/install-tools.sh` (2026-12-05). The author ran
+  `--dry-run` and then `--yes` as root in fresh containers. Result: `fedora:44`
+  (OpenSSL 3.5.9 installed), `rockylinux:9` (3.5.9 present), `debian:13`
+  (3.5.10 installed) and `alpine:3.22` (3.5.10 installed) all end with exit 0,
+  ML-KEM groups listed and `selftest.sh` 19 of 19. `fedora:42` (3.2.6),
+  `almalinux:8` (1.1.1k) and `debian:12` (3.0.22) end with exit 1, because the
+  OS OpenSSL is older than 3.5 and the container has no docker. The macOS and
+  Homebrew path got a desk check only. It is not tested on a real Mac. The
+  README has the table.
+  - Fix: on dnf, the script no longer installs weak dependencies. On
+    `almalinux:8` it installed 20 MB of GeoIP data for `bind-utils`.
+  - Fix: on a Mac with an old `openssl@3`, the plan uses `brew upgrade`.
+    `brew install` does not upgrade an installed formula.
+  - Fix: when the package lists are empty (apt, apk), the plan says that the
+    repository version is not known. It no longer prints "candidate: unknown".
+  - Fix: the OS line says "fedora or RHEL family" for Rocky and Alma Linux.
 
 - Fixes after an independent review of this branch (2026-12-05). The author
   checked each finding against the provider pages or with a test.

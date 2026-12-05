@@ -102,7 +102,7 @@ scripts/setup/install-tools.sh             # run the plan
 scripts/selftest.sh                        # check the OpenSSL tests and their parsing
 ```
 
-`install-tools.sh` knows apt, apk, dnf and Homebrew. If you are not root, it
+`install-tools.sh` knows apt, apk, dnf and Homebrew. The tested systems are in the table below. If you are not root, it
 prints the commands and runs no package command. Add `--yes` to run them with
 `sudo`. It never replaces the OpenSSL of the system. If the OS package is
 older than 3.5, for example on Debian 12, it builds a local container image
@@ -114,6 +114,54 @@ install `curl`. It installs `gcloud` and `aws` only with
 `--with-cloud-cli`, and only where an automatic way exists. Otherwise it prints
 the official install guides. `selftest.sh` uses a local `openssl s_server` and
 a few public hosts. Use `--offline` to skip the public hosts.
+
+**What was tested.** The author ran `install-tools.sh --dry-run`, then
+`install-tools.sh --yes` as root, in a fresh container of each image. A fresh
+container has no cloud CLI. The network was on. The result of the last step is
+`selftest.sh` (19 checks, 0 failed) when OpenSSL 3.5 or later was present.
+
+| Image | Package manager | OpenSSL after the script | ML-KEM groups | Exit code of `--yes` |
+| --- | --- | --- | --- | --- |
+| `fedora:44` | dnf | 3.5.9, installed by the script | yes | 0 |
+| `rockylinux:9` (9.9) | dnf | 3.5.9, was already present | yes | 0 |
+| `debian:13` | apt | 3.5.10, installed by the script | yes | 0 |
+| `alpine:3.22` | apk | 3.5.10, installed by the script | yes | 0 |
+| `fedora:42` | dnf | 3.2.6, too old | no | 1 (no docker in the container) |
+| `almalinux:8` (8.10) | dnf | 1.1.1k, too old | no | 1 (no docker in the container) |
+| `debian:12` | apt | 3.0.22, too old | no | 1 (no docker in the container) |
+
+The three exit codes of 1 are the intended result. The script keeps the old
+OpenSSL, finds no docker, and says so. The container fallback itself ran
+earlier on a host with docker. It did not run inside these containers.
+
+Also tested: as a user who is not root, the script prints each command with
+`sudo` and runs no package command (exit 0). With `--yes` and no `sudo`
+installed, it prints an error and exits with 1. Earlier tests (host,
+`ubuntu:24.04`) used `--dry-run` and tools that were already installed.
+
+**macOS and Homebrew: not tested on a real Mac.** The author has no Mac. The
+checks below are a desk check. A test with a fake `brew` and a fake `uname` in
+a container shows that the plan logic is correct. It does not show that
+Homebrew works.
+
+- The formulae `openssl@3`, `coreutils`, `jq`, `bind`, `awscli` and the cask
+  `gcloud-cli` exist in Homebrew (checked in the Homebrew formula API on
+  2026-12-05).
+- `openssl@3` was version 3.5.10 on that date. That is 3.5 or later, and the
+  formula has the alias `openssl@3.5`.
+- `openssl@3` is keg-only. Homebrew does not put it on the `PATH`, and the
+  `openssl` of macOS (LibreSSL) stays. The scripts find it with
+  `brew --prefix openssl@3`, then with the two fixed paths
+  `/opt/homebrew/opt/openssl@3/bin/openssl` and
+  `/usr/local/opt/openssl@3/bin/openssl`. If you run the skill by hand, give
+  the agent the full path.
+- The formula API lists bottles for Apple silicon only. On an Intel Mac,
+  Homebrew can build `openssl@3` from source. That is slow.
+- If an older `openssl@3` is installed, the script now plans
+  `brew upgrade openssl@3`, because `brew install` does not upgrade it.
+- `coreutils` gives `gtimeout`, and the scripts accept it. macOS has `dig`.
+- Not checked: `brew` in a non-interactive shell on a real Mac, the real
+  output of `brew info --json=v2`, and `selftest.sh` on macOS.
 
 **Allowlist.** If your agent has a permission allowlist, permit shell commands
 that start with these program names. For Claude Code:
