@@ -16,6 +16,10 @@ rebuilds it.
 
 1. Find the proxy, its version and its TLS library. A container image is a
    fact only for that image. A binary on a VM can link to another library.
+   This file gives no command for it, and rule 1 of `SKILL.md` permits no
+   command of the proxy. Read the image tag in the configuration, or ask the
+   user for the output of the version command of the proxy. If you do not
+   know the version, write "version not read" in the `Evidence` cell.
 2. If you can run the tests of `openssl-tests.md` against the proxy, the test
    result has priority over this file (rule: `measured` over `config`).
 3. If you can read the proxy configuration but cannot test, use the "Default"
@@ -306,7 +310,11 @@ Rules for the auditor:
    origin, use `UNKNOWN` for the upstream hop (rule 4 of "How to use this
    file"). Name the test that decides it: the handshake log of the origin.
 7. An origin with TLS 1.2 only and an RSA certificate completed with each
-   proxy and each setting. Do not use "no error" as evidence of `PQ`.
+   proxy and each setting of this lab (the column O3R). Do not use "no
+   error" as evidence of `PQ`. This is not a rule for each proxy: Caddy,
+   Traefik and Envoy had no ML-KEM-only setting here, and Envoy Gateway with
+   an ML-KEM-only list failed against such an origin (D94 in
+   `kubernetes.md`).
 
 The lab did not measure these cases:
 
@@ -346,5 +354,5 @@ Write them as a note at the end of the `Evidence` cell (rule 8 of
 
 ## Evidence
 
-This file uses D24 to D29 and D80 to D85 of `evidence.md`. `egress.md` and D16 describe the
+This file uses D24 to D29, D80 to D85 and D94 of `evidence.md`. `egress.md` and D16 describe the
 TLS library of a workload.

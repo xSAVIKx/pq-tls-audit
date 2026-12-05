@@ -24,7 +24,7 @@
 
 | Provider | Entry point | Backend | Backend protocol | Status | Evidence type | Evidence | Traps |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Envoy Gateway | gw-example | backend-example:4433 | HTTPS with a BackendTLSPolicy, EnvoyProxy backendTLS.ecdhCurves [X25519MLKEM768] | CLASSICAL | measured | log: origin trace: ClientHello key share X25519MLKEM768 only, origin log no suitable key share, gateway HTTP 503; test B against the backend gives x25519 (D87, D89) | - |
+| Envoy Gateway | gw-example | backend-example:4433 | HTTPS with a BackendTLSPolicy, EnvoyProxy backendTLS.ecdhCurves [X25519MLKEM768] | CLASSICAL | measured | log: origin trace: ClientHello key share X25519MLKEM768 only, origin log no suitable key share, gateway HTTP 503; test B against the backend gives x25519 (D88, D89) | - |
 
 ## Hop 3: service to service
 
@@ -35,7 +35,7 @@ none
 
 ## What to change
 
-1. [P2] no trap - backend-example - Enable `X25519MLKEM768` on the backend, and test the backend with test A and test B. The list of the gateway does not make a classical backend `PQ`. It makes the hop fail (D89).
+1. [P2] no trap - gw-example - Enable `X25519MLKEM768` on the backend `backend-example` and test it with test A and test B, because the ML-KEM-only list of the gateway does not make a classical backend `PQ` and makes the hop fail (D89).
 2. [P3] CERT-CLASSICAL - all endpoints - No change is possible. Public certificate authorities issue no ML-DSA certificate for a website at the check date.
 3. [P3] TLS12-ACCEPTED - gw-example - Set `minVersion` to `1.3` in a `ClientTrafficPolicy` if no client needs TLS 1.2.
 

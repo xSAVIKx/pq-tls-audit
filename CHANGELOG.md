@@ -6,8 +6,8 @@ Planned as version 1.1.0.
 
 Optional tool setup and a self-test, an eval kit, and new references: reverse
 proxies, Kubernetes, more GCP load balancer types, and Azure and Cloudflare
-from documentation only. The last list item gives the fixes after an
-independent review of this branch.
+from documentation only. The last two list items give the fixes after two
+independent reviews of this branch.
 
 - Windows. `scripts/setup/check-tools.ps1`, `scripts/setup/install-tools.ps1`,
   `scripts/selftest.ps1` and `scripts/setup/lib.ps1` are PowerShell 7 versions
@@ -20,7 +20,7 @@ independent review of this branch.
   and test, and `install-tools.ps1` names `install-tools.sh`. New
   `references/windows.md`: use WSL or Git Bash and the commands as written, or
   the PowerShell 7 forms of the OpenSSL tests (a thread job with
-  `Wait-Job -Timeout` in place of `timeout`). `SKILL.md` routes to it, and
+  `Wait-Job -Timeout` and `Stop-Job` in place of `timeout`). `SKILL.md` routes to it, and
   rule 1 permits `nslookup` and `Resolve-DnsName` on Windows. Evidence ID D99:
   a run on one Windows Server 2025 VM with OpenSSL 4.1.1 from Chocolatey and
   from winget, and OpenSSL 4.1.0 from Git for Windows. `selftest.ps1` passed
@@ -37,7 +37,7 @@ independent review of this branch.
   example: no `PQ` for egress without a measurement, no P1 line for a trap that
   has no P1 priority, one Cloud Run row for each image). It prints one line for
   each violation and exits with 1. `check-report.sh --list-rules` prints the
-  rules that it does not check. `evals/fixtures/` has 10 valid and 7 invalid
+  rules that it does not check. `evals/fixtures/` has 10 valid and 8 invalid
   reports, and `evals/scenarios.md` has 16 prompt scenarios for a person or a
   later harness. `scripts/check.sh` runs the checker over the fixtures. It needs
   `python3`, and installs nothing.
@@ -230,6 +230,44 @@ independent review of this branch.
     `scripts/lab/` and uses `grep -E`. The lab scripts refuse an unknown name
     before they start, and `kubernetes.sh --rmi` removes only kind node
     images.
+- Fixes after a second independent review of this branch (2026-12-05). The
+  author checked each finding against a primary source or with a test.
+  - Windows: the PowerShell 7 forms of `windows.md` now call `Stop-Job`.
+    `Wait-Job -Timeout` alone does not stop the `openssl` process (D100,
+    measured with PowerShell 7.5.0 on Linux, not on Windows). `windows.md`
+    gives the Scoop path with `$HOME`, the `$env:NAME` form, the rule for
+    one line with no `\`, and how to find the shell. `SKILL.md` sends a
+    Windows shell to `windows.md` before the OpenSSL check.
+    `install-tools.ps1` does not stop in strict mode when no `openssl` is on
+    the `PATH`. It exits with 1 when a command fails or when a tool is
+    missing and no package manager exists, and it starts the program file of
+    the package manager. `lib.ps1` knows the FireDaemon directories for
+    OpenSSL 4 and 3.5 (from the vendor page, not measured) and accepts a
+    command name in `PQ_OPENSSL`.
+  - `kubernetes.md`: the `jq` filters for ingress-nginx print only the
+    snippet lines that contain `ssl_`. New commands give the container
+    names of each pod, the `Gateway` objects (for
+    `spec.infrastructure.parametersRef`), the backends of each `HTTPRoute`
+    and the Traefik annotations and port names of each Service. Traefik uses
+    TLS to a pod only for port `443`, a port name that starts with `https`,
+    or the annotation `service.serversscheme` (D102). A `Backend` with
+    `spec.tls` uses TLS without a `BackendTLSPolicy` (D96), and trap 11 now
+    says so. The text about the third lab is correct. D101: the Envoy
+    Gateway sources for the `Gateway` `parametersRef` and for the TLS fields
+    of `Backend`.
+  - `proxies.md` rule 7 is limited to the cases of the lab (D94 shows a
+    failure in Envoy Gateway). `gcp.md` lists D98 and adds notes for `HTTP2`
+    on the types that were not measured.
+  - Scripts: the wrapper of `install-tools.sh` runs the container with
+    `--init`, because `timeout` did not stop a container without it.
+    `fallback.sh` has the correct column order in `results.tsv`, starts only
+    the selected images, and exits with 1 when an origin or `curl` fails.
+    `kubernetes-gaps.sh --reuse` stops when the result directory has no
+    certificate. `check-tools.sh` and `check-tools.ps1` print a line for
+    `wrangler`.
+  - Eval kit: the checker has the rules `ADDRESS-LINE` and
+    `BACKEND-PQ-CONFIG`, one new invalid fixture, and one new changed-copy
+    test. The Envoy Gateway fixture cites D88, not D87.
 
 ## 1.0.0 - 2026-12-05
 

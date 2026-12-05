@@ -105,7 +105,8 @@ Evidence types. Use these values and no others.
 ## Steps
 
 1. Find the scope. Use "Find the scope" below.
-2. Read `references/openssl-tests.md`. Do the OpenSSL check.
+2. Read `references/openssl-tests.md`. Do the OpenSSL check. If the shell
+   runs on Windows, read `references/windows.md` first.
 3. Find which provider files apply. Use the table "Which file to read". Run
    the detection command of each line. Read a file only when its condition is
    true.
@@ -163,7 +164,7 @@ from a URL, get each reference file from the same base URL.
 | `references/proxies.md` | The user runs nginx, HAProxy, Caddy, Envoy or Traefik on a VM, in Kubernetes or as an origin. Also when a proxy sends to an origin that may have no ML-KEM ("When the origin has no ML-KEM") | none; the user names the proxy |
 | `references/kubernetes.md` | The user runs a Kubernetes ingress controller or a service mesh: ingress-nginx, Envoy Gateway, Istio (gateway, sidecar, ambient), Traefik as ingress, or Linkerd | none; the user names the data plane, or `kubectl get pods -A` shows it (with the permission of the user) |
 | `references/evidence.md` | A rule gives an evidence ID such as `D4`, and you want the statement or its source | none |
-| `references/windows.md` | The shell of the agent runs on Windows: PowerShell 7, Git Bash or WSL | none; `$IsWindows` is `True` in PowerShell, or `uname -s` starts with `MINGW` or `MSYS` in Git Bash |
+| `references/windows.md` | The shell of the agent runs on Windows: PowerShell, `cmd.exe` or Git Bash. Read it before step 2. WSL is a Linux system and does not need it. | none; `$PSVersionTable.PSVersion` gives a version in PowerShell (`$IsWindows` is `True` in PowerShell 7 and does not exist in Windows PowerShell 5.1), or `uname -s` starts with `MINGW` or `MSYS` in Git Bash |
 | `references/report.md` | Before you write the report | none |
 
 A detection command that returns an empty list means "no resources of that
