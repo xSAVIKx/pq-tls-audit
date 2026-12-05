@@ -2,6 +2,7 @@
 # Checks that each reference file that SKILL.md names exists, that each reference file is named in
 # SKILL.md, that each evidence ID has a line in evidence.md, that SKILL.md has fewer than 200 lines,
 # and that the version is the same in SKILL.md, plugin.json and CHANGELOG.md.
+# It also checks the syntax of the scripts in scripts/ with sh -n, and runs shellcheck when it is installed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 skill=skills/pq-tls-audit
@@ -27,6 +28,15 @@ if [ "$v_skill" != "$v_plugin" ]; then echo "VERSION: SKILL.md $v_skill, plugin.
 for f in "$skill/SKILL.md" "$skill/references/report.md" CHANGELOG.md; do
   if ! grep -q "$v_skill" "$f"; then echo "VERSION $v_skill not in $f"; fail=1; fi
 done
+
+for f in scripts/*.sh scripts/setup/*.sh; do
+  if ! sh -n "$f"; then echo "SYNTAX: $f"; fail=1; fi
+done
+if command -v shellcheck >/dev/null 2>&1; then
+  if ! shellcheck -S warning -x -P SCRIPTDIR scripts/*.sh scripts/setup/*.sh; then echo "SHELLCHECK: findings"; fail=1; fi
+else
+  echo "note: shellcheck is not installed, so it did not run"
+fi
 
 if [ "$fail" -eq 0 ]; then echo "ok: version $v_skill, all reference files and evidence IDs found"; fi
 exit "$fail"
