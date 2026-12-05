@@ -1,6 +1,6 @@
 # Post-quantum TLS audit report
 
-- Skill version: 1.4.2
+- Skill version: 1.0.0
 - Date (UTC): 2026-12-05
 - Mode: aws+gcp
 - Scope: account example-account, Region eu-west-1, hostname api.example.com
