@@ -90,8 +90,11 @@ Obey these rules:
 1. A form is one pipeline with no `;`. Rule 10 of `SKILL.md` permits it.
 2. When the time limit ends first, the form prints only the lines that
    `openssl` wrote before the limit, or nothing. No line `New, ..., Cipher is
-   ...` with a cipher name means that the test did not complete. Write
-   "timeout" as the error line when the form returns after 30 seconds.
+   ...` with a cipher name means that the test did not complete. A host that
+   does not answer can also end the test before the limit: on Windows, the
+   TCP connect failed after 21 seconds, and the form printed nothing (D100).
+   Write "timeout or no answer" as the error line when the form prints no
+   `Cipher is` line, and write the seconds that the form took.
 3. Read the output with the rules of `openssl-tests.md`. The lines are the
    same as on Linux.
 4. For DNS, use `Resolve-DnsName -Name HOST` in place of `dig +short HOST`.
@@ -106,8 +109,10 @@ Obey these rules:
    replaces `$ACCOUNT_ID` with nothing when no PowerShell variable has that
    name. The `curl` text `--variable %CLOUDFLARE_API_TOKEN` stays as it is:
    `curl` reads that variable from the environment.
-7. The form with `Stop-Job` was measured with PowerShell 7.5 on Linux only
-   (D100). The form with `Wait-Job` alone was measured on Windows (D99).
+7. The form with `Stop-Job` was measured with PowerShell 7.5 on Linux and
+   with PowerShell 7.6.10 on Windows Server 2025 (D100). The form with
+   `Wait-Job -Timeout` alone leaves the `openssl` process and the job in the
+   session on Windows too (D100).
 
 ## Evidence
 
