@@ -9,6 +9,27 @@ proxies, Kubernetes, more GCP load balancer types, and Azure and Cloudflare
 from documentation only. The last list item gives the fixes after an
 independent review of this branch.
 
+- Windows. `scripts/setup/check-tools.ps1`, `scripts/setup/install-tools.ps1`,
+  `scripts/selftest.ps1` and `scripts/setup/lib.ps1` are PowerShell 7 versions
+  of the shell scripts, with the same output and exit codes.
+  `install-tools.ps1` prints the plan first, runs it only with `-Yes`, and
+  knows winget, Scoop and Chocolatey (in that order; without administrator
+  rights, Scoop first). It never asks for administrator rights: when the plan
+  needs them, it says so and stops. `-DryRun`, `-WithCloudCli` and
+  `-PackageManager` are the other options. On Linux and macOS the scripts check
+  and test, and `install-tools.ps1` names `install-tools.sh`. New
+  `references/windows.md`: use WSL or Git Bash and the commands as written, or
+  the PowerShell 7 forms of the OpenSSL tests (a thread job with
+  `Wait-Job -Timeout` in place of `timeout`). `SKILL.md` routes to it, and
+  rule 1 permits `nslookup` and `Resolve-DnsName` on Windows. Evidence ID D99:
+  a run on one Windows Server 2025 VM with OpenSSL 4.1.1 from Chocolatey and
+  from winget, and OpenSSL 4.1.0 from Git for Windows. `selftest.ps1` passed
+  with each. `openssl-tests.md` names the line that OpenSSL 4.1.1 prints for a
+  failed test. `scripts/check.sh` parses the `.ps1` scripts when `pwsh` is
+  installed, and runs PSScriptAnalyzer when that module is installed. The
+  README gives the tested matrix and what was not tested (Windows 11, ARM64,
+  Scoop). The fixture `invalid-evidence-id-unknown.md` now uses the unknown ID
+  D999, because D99 exists.
 - Eval kit. `scripts/check-report.sh` checks a report against the format rules
   of `report.md`: the sections and their order, the table columns, the status
   values, the evidence types, the evidence IDs, the trap IDs, the priority

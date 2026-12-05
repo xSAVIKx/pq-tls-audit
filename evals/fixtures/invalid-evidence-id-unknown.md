@@ -24,7 +24,7 @@
 
 | Provider | Entry point | Backend | Backend protocol | Status | Evidence type | Evidence | Traps |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| GCP | example-global-lb | example-backend-service | HTTPS | CLASSICAL | docs | D1, D7, D99 | GCP-BACKEND |
+| GCP | example-global-lb | example-backend-service | HTTPS | CLASSICAL | docs | D1, D7, D999 | GCP-BACKEND |
 
 ## Hop 3: service to service
 

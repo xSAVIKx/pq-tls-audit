@@ -112,7 +112,7 @@ Read the output with these rules.
 | --- | --- |
 | `Negotiated TLS1.3 group: X25519MLKEM768` (or another ML-KEM group) | The handshake used a post-quantum key exchange. |
 | A `Peer Temp Key:` line, for example `Peer Temp Key: X25519, 253 bits` or `Peer Temp Key: ECDH, prime256v1, 256 bits`, and no `Negotiated TLS1.3 group` line with an ML-KEM group | The handshake used a classical key exchange. |
-| `Negotiated TLS1.3 group: <NULL>` and `Cipher is (NONE)`, with `alert handshake failure`, with `closed`, or with a timeout | The test did not complete. The server refused the offered groups or the TLS version. |
+| `Negotiated TLS1.3 group: <NULL>` (OpenSSL 4.1.1: `Negotiated TLS1.3 group NID: 0`, D99) and `Cipher is (NONE)`, with `alert handshake failure`, with `closed`, or with a timeout | The test did not complete. The server refused the offered groups or the TLS version. |
 | A cipher name in the `Cipher is` line and `Protocol: TLSv1.2` in test C | The endpoint accepts TLS 1.2. A TLS 1.2 handshake is always classical. |
 | `Peer signature type: ecdsa_...` or `rsa_...` | The server proved its identity with a classical signature. |
 | `Public Key Algorithm: id-ecPublicKey` or `rsaEncryption` in test D | The certificate is classical. |
@@ -195,4 +195,4 @@ it is true. In "What to change", write one line for it with the entry point
 
 ## Evidence
 
-This file uses D46 and D50 of `evidence.md`.
+This file uses D46, D50 and D99 of `evidence.md`.
