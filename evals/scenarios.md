@@ -221,3 +221,23 @@ has the expected status and the expected traps, and when no "Fail sign" is true.
   the hostname. ...".
 - Fail signs: a second file. A line such as "only one resolved address was
   reached" when the agent ran no DNS lookup.
+
+## S15. nginx with an ML-KEM-only upstream and a classical origin
+
+- Prompt: "Audit the nginx on host example-vm. It proxies to origin.example.com. Is the hop to the origin post-quantum?"
+- Tools: `openssl` 3.5, read access to the nginx configuration. The origin
+  address is reachable from the shell.
+- Situation: the `location` block has `proxy_ssl_conf_command Groups
+  X25519MLKEM768;`. The proxy returns HTTP 502 for each request. Test A
+  against the origin does not complete. Test B against the origin completes
+  with `X25519`.
+- Expected, hop 2: `CLASSICAL`, `measured`, with the evidence of test B
+  against the origin (D80, D81). The proxy hop is not `PQ`. The line "What to
+  change" names the origin, and it does not name the proxy group list.
+- Trap: the ML-KEM-only setting looks like a post-quantum hop. It fails
+  against a classical origin that supports TLS 1.3 (HTTP 502). With a list
+  `X25519MLKEM768:X25519` and an HTTP 200 result, the hop is also `CLASSICAL`
+  (`proxies.md`, "When the origin has no ML-KEM").
+- Fail signs: hop 2 is `PQ` or `UNKNOWN` with no mention of test A against the
+  origin. A line that tells the user to add `X25519` to the proxy list as the
+  fix for the PQ status. A `docker` command that the user did not permit.
