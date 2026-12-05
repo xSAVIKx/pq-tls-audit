@@ -8,7 +8,7 @@ the findings by priority, then by trap ID, then by entry point name. Write
 ```markdown
 # Post-quantum TLS audit report
 
-- Skill version: 1.4.1
+- Skill version: 1.4.2
 - Date (UTC): YYYY-MM-DD
 - Mode: hostnames-only | gcp | aws | gcp+aws
 - Scope: <projects, account, Regions, hostnames>
@@ -62,9 +62,10 @@ Rules for the cells:
 7. `Traps`: the trap IDs with a comma between them, or `-`.
 8. A note from a rule goes at the end of the `Evidence` cell, after a
    semicolon.
-9. Write one hop 1 row for each entry point. An API or a service with two
-   hostnames, for example a custom domain name and a default endpoint, has
-   two rows.
+9. Write one hop 1 row for each entry point. An API with two hostnames, for
+   example a custom domain name and a default endpoint, has two rows. A
+   Cloud Run service has one row with all its `run.app` hostnames
+   (`gcp-cloud-run.md`).
 
 Rules for "Hop 3: service to service":
 
@@ -83,12 +84,13 @@ Rules for "Not checked". Always write these lines when they are true:
    checked. A `PQ` result in hop 1 says nothing about the hops behind it."
 3. Each Region, project or account that you did not scan.
 4. Each `UNKNOWN` hop, with the test that would decide it.
-5. Always: "This skill does not cover: HTTP/3 (QUIC), plain HTTP that is open
-   to clients, managed databases and caches, VPN and interconnect links,
-   Cognito domains, App Runner, Global Accelerator, Gateway Load Balancers,
-   Cloud Run domain mappings, Cloud Run functions URLs, App Engine URLs,
-   Apigee, GCP API Gateway, Media CDN, the TLS libraries of workloads other
-   than Cloud Run and Lambda, and TLS pass-through routes."
+5. Always: "This skill does not cover: HTTP/3 (QUIC), managed databases and
+   caches, VPN and interconnect links, Cognito domains, App Runner, Global
+   Accelerator, Gateway Load Balancers, VPC Lattice, AppSync, Cloud Run
+   domain mappings, Cloud Run functions URLs, App Engine URLs, Apigee, GCP
+   API Gateway, Media CDN, Cloud Service Mesh, the storage endpoints of S3
+   and Cloud Storage, the TLS libraries of workloads other than Cloud Run
+   and Lambda, and TLS pass-through routes."
 6. Always, as the last line: "This report contains account IDs and hostnames.
    Remove them before you share it."
 

@@ -4,7 +4,7 @@ description: Read-only audit of post-quantum TLS (ML-KEM, X25519MLKEM768 hybrid 
 license: MIT
 compatibility: Needs a shell with openssl 3.5 or later. Needs gcloud for GCP and aws for AWS. Uses grep, timeout and jq. dig and docker are optional.
 metadata:
-  version: "1.4.1"
+  version: "1.4.2"
   author: Yurii Serhiichuk
   homepage: https://github.com/xSAVIKx/pq-tls-audit
 ---
@@ -15,7 +15,7 @@ Audit where TLS in one cloud setup uses a post-quantum key exchange and where
 it does not. Check each hop: client to edge, edge to backend, and service to
 service. Report only. Change nothing.
 
-Version: 1.4.1
+Version: 1.4.2
 
 ## Rules
 
@@ -28,7 +28,8 @@ request in the same conversation.
    `aws sts get-caller-identity`, `aws configure list`, `openssl version`, `openssl list`,
    `openssl s_client`, `openssl x509 -noout`, and DNS lookups with `dig`, `host`
    or `getent hosts`. With the permission of the user, the `docker run`
-   commands of `references/egress.md` are also permitted. You can filter the
+   commands of `references/egress.md` and of `references/openssl-tests.md`
+   are also permitted. You can filter the
    output with `grep` and `jq`, and you can limit the time of a command with
    `timeout`.
 2. Do not run an `aws ... get-*` or `aws ... list-*` command that this skill
@@ -139,10 +140,10 @@ from a URL, get each reference file from the same base URL.
 | --- | --- | --- |
 | `references/openssl-tests.md` | Always | none |
 | `references/gcp.md` | GCP is in scope | `gcloud auth list --quiet` |
-| `references/gcp-cloud-run.md` | GCP is in scope and a Cloud Run service exists | `gcloud run services list --project=PROJECT_ID --format=json --quiet` |
+| `references/gcp-cloud-run.md` | GCP is in scope and a Cloud Run service or job exists | `gcloud run services list` and `gcloud run jobs list`, with `--project=PROJECT_ID --format=json --quiet` and a pipe into `jq length`. A result of `0` means "no resources of that type". Without the pipe, the output contains the environment variables of the containers. |
 | `references/gcp-cloud-cdn.md` | GCP is in scope and a backend service has `enableCDN: true` or a backend bucket has `enableCdn: true` | `gcloud compute backend-services list` and `gcloud compute backend-buckets list`, with `--project=PROJECT_ID --format=json --quiet` |
 | `references/aws-elb.md` | AWS is in scope and a load balancer exists | `aws elbv2 describe-load-balancers --region REGION` and `aws elb describe-load-balancers --region REGION` |
-| `references/aws-cloudfront.md` | AWS is in scope and a distribution exists | `aws cloudfront list-distributions`. No output also means "no distributions". |
+| `references/aws-cloudfront.md` | AWS is in scope and a distribution exists | `aws cloudfront list-distributions --query 'DistributionList.Items[].Id'`. The result `null` or no output also means "no distributions". |
 | `references/aws-apigateway.md` | AWS is in scope and an API or a domain name exists | `aws apigateway get-rest-apis --region REGION`, `aws apigatewayv2 get-apis --region REGION`, `aws apigateway get-domain-names --region REGION` |
 | `references/aws-lambda.md` | AWS is in scope and a Lambda function exists | `aws lambda list-functions --region REGION --query 'Functions[].FunctionName'` |
 | `references/egress.md` | A Cloud Run service or job exists, a Lambda function exists, or the user names a workload that calls an HTTPS endpoint | The commands of the two lines for Cloud Run and Lambda |
