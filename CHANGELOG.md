@@ -4,6 +4,19 @@
 
 Optional tool setup and a self-test, and a new reference for reverse proxies.
 
+- `references/azure.md` and `references/cloudflare.md`: two provider references
+  built from provider documentation only. The author has no Azure or
+  Cloudflare account, so nothing in them is measured. Each file starts with
+  the banner "UNVERIFIED". Azure covers Front Door (key exchange policy
+  `Standard`, `Enhanced`, `Custom`), Application Gateway v2, API Management,
+  App Service, Container Apps and Load Balancer. Cloudflare covers the proxy,
+  the origin connection (automatic key exchange and compliance requirements),
+  Workers `fetch()`, Tunnel and Spectrum. Each file gives read-only commands
+  and status rules with `docs` evidence. Where the docs give no group, the
+  status is `UNKNOWN` and the agent must run the OpenSSL tests. Evidence IDs
+  D53 to D72 in `evidence.md`, dated 2026-12-05. `SKILL.md` routes to both
+  files and permits their read-only commands. `report.md` has a line for
+  "docs only" providers.
 - `references/proxies.md`: measured post-quantum key exchange results for
   nginx, HAProxy, Caddy, Envoy and Traefik, as a TLS server and as a TLS client
   of an origin, with the settings that change them. `SKILL.md` routes to it when
