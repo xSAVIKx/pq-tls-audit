@@ -46,7 +46,7 @@ elif [ -r /etc/os-release ]; then
   case " $id_like " in
     *" alpine "*) os=alpine; pm=apk ;;
     *" debian "* | *" ubuntu "*) os=debian; pm=apt ;;
-    *" fedora "* | *" rhel "* | *" centos "*) os=fedora; pm=dnf ;;
+    *" fedora "* | *" rhel "* | *" centos "*) os="fedora or RHEL family"; pm=dnf ;;
   esac
   [ "$os" = unknown ] || os="$os ($os_name)"
 fi
@@ -137,8 +137,13 @@ OpenSSL: the repository has $cand. The package manager updates the openssl packa
   else
     ssl_action=install
     add_pkg "$ssl_pkg"
-    notes="$notes
-OpenSSL: not installed. The package manager installs it. The script checks the version afterwards (candidate: ${cand:-unknown})."
+    if [ -n "$cand" ]; then
+      notes="$notes
+OpenSSL: not installed. The package manager installs it (candidate: $cand). The script checks the version afterwards."
+    else
+      notes="$notes
+OpenSSL: not installed. The package manager installs it. The repository version is not known before the install, because the package lists can be empty. The script checks the version afterwards."
+    fi
   fi
 fi
 
@@ -150,8 +155,23 @@ if [ -n "$need" ]; then
     apt) cmds="apt-get update
 apt-get install -y --no-install-recommends $need" ;;
     apk) cmds="apk add --no-cache $need" ;;
-    dnf) cmds="dnf install -y $need" ;;
+    dnf) cmds="dnf install -y --setopt=install_weak_deps=False $need" ;;
     brew) cmds="brew install $need" ;;
+  esac
+fi
+
+# Homebrew: "brew install" does not upgrade an openssl@3 that is installed but too old.
+if [ "$pm" = brew ]; then
+  case " $need " in
+    *" openssl@3 "*)
+      if [ -n "$(brew list --versions openssl@3 2>/dev/null)" ]; then
+        rest=$(printf '%s\n' "$need" | tr ' ' '\n' | grep -v '^openssl@3$' | xargs || true)
+        cmds=""
+        if [ -n "$rest" ]; then cmds="brew install $rest"; fi
+        cmds="${cmds:+$cmds
+}brew upgrade openssl@3"
+      fi
+      ;;
   esac
 fi
 
