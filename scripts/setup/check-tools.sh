@@ -72,10 +72,9 @@ fi
 
 # curl
 if pq_has curl; then
-  line curl found "$(first_line curl --version | cut -d' ' -f1-2); needed for downloads and for the cloud CLI installers"
+  line curl found "$(first_line curl --version | cut -d' ' -f1-2); needed for the Cloudflare API calls only"
 else
-  line curl MISSING "needed for downloads and for the cloud CLI installers"
-  missing_required=1
+  line curl MISSING "needed for the Cloudflare API calls only (optional)"
 fi
 
 # gcloud
@@ -92,6 +91,18 @@ if pq_has aws; then
   cloud_found=1
 else
   line aws MISSING "needed for AWS audits only; see https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html"
+fi
+
+# az, kubectl and wrangler (optional)
+if pq_has az; then
+  line az found "needed for Azure audits only"
+else
+  line az MISSING "needed for Azure audits only (optional)"
+fi
+if pq_has kubectl; then
+  line kubectl found "optional, to read the objects of a Kubernetes cluster"
+else
+  line kubectl MISSING "optional, to read the objects of a Kubernetes cluster"
 fi
 
 # docker (optional)
