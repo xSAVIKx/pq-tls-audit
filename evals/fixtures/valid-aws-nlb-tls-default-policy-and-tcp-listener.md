@@ -18,8 +18,8 @@
 
 | Provider | Entry point | Endpoint | TLS policy | Status | Evidence type | Evidence | TLS 1.2 accepted | Certificate | Traps |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| AWS | example-nlb-tcp:8443 | nlb.example.com:8443 | none (TCP listener, the target terminates TLS) | PQ | measured | B: Negotiated TLS1.3 group: X25519MLKEM768; TCP listener: the target terminates TLS (D52) | not tested | ECDSA P-256 | CERT-CLASSICAL |
-| AWS | example-nlb-tls:443 | nlb.example.com:443 | ELBSecurityPolicy-2016-08 | CLASSICAL | measured | C: Protocol: TLSv1.2; tests A and B did not complete (D50) | yes | ECDSA P-256 | AWS-DEFAULT-2016-08, CERT-CLASSICAL, TLS12-ACCEPTED |
+| AWS | example-nlb-tcp:8443 | nlb.example.com:8443 | none (TCP listener, the target terminates TLS) | PQ | measured | B: Negotiated TLS1.3 group: X25519MLKEM768; TCP listener: the target terminates TLS (D52) | not tested | id-ecPublicKey | CERT-CLASSICAL |
+| AWS | example-nlb-tls:443 | nlb.example.com:443 | ELBSecurityPolicy-2016-08 | CLASSICAL | measured | C: Protocol: TLSv1.2; tests A and B did not complete (D50) | yes | id-ecPublicKey | AWS-DEFAULT-2016-08, CERT-CLASSICAL, TLS12-ACCEPTED |
 
 ## Hop 2: edge to backend
 

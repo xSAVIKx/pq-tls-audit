@@ -1,3 +1,4 @@
+<!-- expect: MEASURED-PQ -->
 # Post-quantum TLS audit report
 
 - Skill version: 1.0.0
@@ -18,7 +19,7 @@
 
 | Provider | Entry point | Endpoint | TLS policy | Status | Evidence type | Evidence | TLS 1.2 accepted | Certificate | Traps |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| nginx | example-nginx | proxy.example.com | default (no ssl_ecdh_curve) | PQ | measured | B: Negotiated TLS1.3 group: X25519MLKEM768 | yes | ECDSA P-256 | CERT-CLASSICAL, TLS12-ACCEPTED |
+| nginx | example-nginx | proxy.example.com | default (no ssl_ecdh_curve) | PQ | measured | B: Negotiated TLS1.3 group: X25519MLKEM768 | yes | id-ecPublicKey | CERT-CLASSICAL, TLS12-ACCEPTED |
 
 ## Hop 2: edge to backend
 

@@ -18,14 +18,14 @@
 
 | Provider | Entry point | Endpoint | TLS policy | Status | Evidence type | Evidence | TLS 1.2 accepted | Certificate | Traps |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Azure | appgw-example | gw.example.com | AppGwSslPolicy20170401S | CLASSICAL | measured | B: Peer Temp Key: ECDH, prime256v1, 256 bits; TLS 1.2 only | yes | RSA | AZ-APPGW-NO-TLS13, CERT-CLASSICAL, TLS12-ACCEPTED |
-| Azure | fd-example | www.example.com | Standard (serverTlsGroupPolicy absent) | PQ | measured | B: Negotiated TLS1.3 group: X25519MLKEM768 | yes | RSA | CERT-CLASSICAL, TLS12-ACCEPTED |
+| Azure | appgw-example | gw.example.com | AppGwSslPolicy20170401S | CLASSICAL | measured | B: Peer Temp Key: ECDH, prime256v1, 256 bits; TLS 1.2 only | yes | rsaEncryption | AZ-APPGW-NO-TLS13, CERT-CLASSICAL, TLS12-ACCEPTED |
+| Azure | fd-example | www.example.com | Standard (serverTlsGroupPolicy absent) | PQ | measured | B: Negotiated TLS1.3 group: X25519MLKEM768 | yes | rsaEncryption | CERT-CLASSICAL, TLS12-ACCEPTED |
 
 ## Hop 2: edge to backend
 
 | Provider | Entry point | Backend | Backend protocol | Status | Evidence type | Evidence | Traps |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Azure | appgw-example | settings-example | Http | NO-TLS | docs | D56; protocol=Http | AZ-APPGW-BACKEND-HTTP |
+| Azure | appgw-example | settings-example | Http | NO-TLS | config | protocol=Http; D56 | AZ-APPGW-BACKEND-HTTP |
 | Azure | fd-example | origin-example.example.net | HttpsOnly | UNKNOWN | - | from docs D54; the pages give no group for the origin connection; a test of the origin shows only what the origin accepts | - |
 
 ## Hop 3: service to service

@@ -1,3 +1,4 @@
+<!-- expect: VERSION -->
 # Post-quantum TLS audit report
 
 - Date (UTC): 2026-12-05
@@ -17,7 +18,7 @@
 
 | Provider | Entry point | Endpoint | TLS policy | Status | Evidence type | Evidence | TLS 1.2 accepted | Certificate | Traps |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| GCP | example-global-lb | app.example.com | no sslPolicy (defaults) | PQ | measured | B: Negotiated TLS1.3 group: X25519MLKEM768 | yes | ECDSA P-256 | TLS12-ACCEPTED |
+| GCP | example-global-lb | app.example.com | no sslPolicy (defaults) | PQ | measured | B: Negotiated TLS1.3 group: X25519MLKEM768 | yes | id-ecPublicKey | CERT-CLASSICAL, TLS12-ACCEPTED |
 
 ## Hop 2: edge to backend
 
@@ -34,11 +35,13 @@
 
 ## What to change
 
-1. [P3] TLS12-ACCEPTED - example-global-lb - Set the minimum TLS version of the SSL policy to TLS 1.3 if no client needs TLS 1.2.
+1. [P3] CERT-CLASSICAL - all endpoints - No change is possible. Public certificate authorities issue no ML-DSA certificate for a website at the check date.
+2. [P3] TLS12-ACCEPTED - example-global-lb - Set the minimum TLS version of the SSL policy to TLS 1.3 if no client needs TLS 1.2.
 
 ## Not checked
 
 - AWS: not in scope.
 - Workload egress: 2 images have the status `UNKNOWN`. A handshake record of each workload decides.
+- Each test reached one address of the hostname. If a hostname has more than one address, the other addresses were not tested.
 - This skill does not cover: HTTP/3 (QUIC), UDP and QUIC listeners, managed databases and caches, VPN and interconnect links, Cognito domains, App Runner, Global Accelerator, Gateway Load Balancers, VPC Lattice, AppSync, Cloud Run domain mappings, Cloud Run functions URLs, App Engine URLs, Apigee, GCP API Gateway, Media CDN, Cloud Service Mesh, the Azure and Cloudflare services that `azure.md` and `cloudflare.md` do not name, the storage endpoints of S3 and Cloud Storage, and the TLS code of applications other than Cloud Run containers, Lambda functions and the proxies and meshes of `proxies.md` and `kubernetes.md`.
 - This report contains account IDs and hostnames. Remove them before you share it.

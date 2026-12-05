@@ -2,8 +2,11 @@
 
 Print the report in this format. Do not add sections. Do not change the column
 names. Sort the rows of each table by provider, then by entry point name. Sort
-the findings by priority, then by trap ID, then by entry point name. Write
-"none" in an empty table or an empty list.
+the findings by priority, then by trap ID, then by entry point name.
+
+An empty table keeps its line of column names and its separator line. Write
+the word "none" on a line below the separator line. Do not write a table row
+for it. In an empty list, write the word "none" in place of the list.
 
 ```markdown
 # Post-quantum TLS audit report
@@ -39,7 +42,7 @@ the findings by priority, then by trap ID, then by entry point name. Write
 
 ## What to change
 
-1. [P1] <trap ID or "no trap"> - <entry point> - <the change, in one sentence>
+1. [P1] <trap ID or "no trap"> - <entry point> - <the change>
 
 ## Not checked
 
@@ -76,7 +79,9 @@ Rules for the cells:
    `measured` and the note "the handshake fails, traffic does not flow". If a rule
    gives a configuration fact for the row, write that fact first.
 5. `TLS 1.2 accepted`: `yes`, `no` or `not tested`.
-6. `Certificate`: the public key algorithm from test D, or `not tested`.
+6. `Certificate`: the value of the line `Public Key Algorithm` of test D, for
+   example `id-ecPublicKey` or `rsaEncryption`, or `not tested`. Write the
+   value as test D prints it.
 7. `Traps`: the trap IDs with a comma between them, or `-`.
 8. A note from a rule goes at the end of the `Evidence` cell, after a
    semicolon.
@@ -94,6 +99,22 @@ Rules for "Hop 3: service to service":
 2. If the destination is not known, write "outbound HTTPS" in the `To` cell.
 3. For each other internal pair that you know of, write one line in "Not
    checked".
+4. A Cloud Run image has one row (`egress.md`). The exception: if the user
+   names more than one endpoint for the image, write one row for each
+   endpoint. Do not write two rows with the same image and the same `To`
+   cell.
+
+Rules for "What to change":
+
+1. Write one line for each finding, in the form of the format above.
+   `<entry point>` is a name from the row of the finding, in the words of
+   that row: the `Entry point`, `Endpoint`, `Backend`, `From` or `To` cell.
+   For `CERT-CLASSICAL`, write "all endpoints" (`openssl-tests.md`).
+2. `<the change>` is one sentence that names the change. You can add a
+   second sentence that gives the reason or the evidence ID.
+3. The exception is a P2 line for a hop that no setting changes. It starts
+   with the sentence "Record the risk." and then gives the architecture
+   option of the trap ("Priority").
 
 Rules for "Not checked". Always write these lines when they are true:
 

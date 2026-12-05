@@ -21,6 +21,10 @@ NOT_CHECKED = [
     "Whether the scope is complete: each Region, project and provider that the user named.",
     "That the agent used read-only commands only (rules 1 to 12 of SKILL.md).",
     "Whether a Cloud Run row is sorted by image name.",
+    "Whether the CLASSICAL or NO-TLS row that makes an EDGE-NOT-YOURS line P1 is a row of the origin of that endpoint. "
+    "P1-ROW accepts each such row of the report.",
+    "Whether an endpoint is an IP address in a form other than dotted IPv4 or IPv6 with colons. ADDRESS-LINE reads the cell text only.",
+    "The value of the Certificate cell. CERT-CELL only finds an empty cell.",
     "Whether the report has no account data. check.sh scans the fixtures for IP addresses and account IDs.",
 ]
 
@@ -29,7 +33,8 @@ RULES = [
     ("VERSION", "the line '- Skill version: X.Y.Z' is present; it equals the version in SKILL.md"),
     ("SECTIONS", "the required sections are present, in order, with no extra section"),
     ("COLUMNS", "each table has the column names of report.md, a separator line, and rows with that many cells"),
-    ("EMPTY", "an empty table or list says 'none'; a table with rows does not"),
+    ("EMPTY", "an empty table keeps its two header lines and says 'none' below them; an empty list says 'none'; "
+              "a table with rows does not"),
     ("STATUS", "the status is PQ, CLASSICAL, NO-TLS, UNKNOWN or N/A"),
     ("EVIDENCE-TYPE", "the evidence type is measured, config, docs or -"),
     ("EVIDENCE-TYPE-STATUS", "UNKNOWN and N/A have '-'; the other statuses do not; a row with the trap HANDSHAKE-FAILS has measured"),
@@ -38,7 +43,7 @@ RULES = [
     ("EVIDENCE-ID", "each evidence ID that a row cites has a line in evidence.md"),
     ("MEASURED-PQ", "a measured PQ row shows an ML-KEM group in its evidence"),
     ("EGRESS-PQ", "a PQ status in hop 3 needs the evidence type measured"),
-    ("CLOUDRUN-IMAGE", "a Cloud Run row names an image, and one image has one row"),
+    ("CLOUDRUN-IMAGE", "a Cloud Run row names an image, and one image has one row for each 'To' value"),
     ("TLS12-CELL", "the cell 'TLS 1.2 accepted' is yes, no or not tested"),
     ("CERT-CELL", "the Certificate cell is not empty"),
     ("TRAPS-CELL", "the Traps cell is '-' or known trap IDs with commas between them"),
@@ -49,11 +54,13 @@ RULES = [
     ("CHANGE-TRAP", "the trap of a line is 'no trap' or a known trap ID"),
     ("P1-FIX", "a P1 line names a change; it does not say 'Record the risk' or that no setting changes the hop"),
     ("P1-TRAP", "a P1 line does not use a trap that has no P1 priority"),
-    ("P1-ROW", "a P1 line names a row, and that row is CLASSICAL or NO-TLS (or UNKNOWN with the trap HANDSHAKE-FAILS)"),
+    ("P1-ROW", "a P1 line names a row in a name cell, and that row is CLASSICAL or NO-TLS (or UNKNOWN with the trap "
+               "HANDSHAKE-FAILS); for EDGE-NOT-YOURS, a different row of the report can be the CLASSICAL or NO-TLS row"),
     ("MODE-HOSTNAMES", "in hostnames-only mode: no hop 2 row, no config evidence, and the 'No cloud access' line"),
     ("DOCS-ONLY", "a Cloudflare or Azure row with docs evidence needs the line 'docs only' for that provider"),
     ("BACKEND-PQ-CONFIG", "a hop 2 row is not PQ with the evidence type config"),
-    ("ADDRESS-LINE", "a measured row with a test letter needs the line 'Each test reached one address of the hostname.'"),
+    ("ADDRESS-LINE", "a measured row with a test letter and a hostname needs the two sentences 'Each test reached one "
+                     "address of the hostname. If a hostname has more than one address, the other addresses were not tested.'"),
     ("NOT-CHECKED-FIXED", "'Not checked' has the line 'This skill does not cover:' and ends with the share warning"),
     ("NO-OFFER", "the report does not offer to apply the changes"),
 ]
@@ -96,7 +103,15 @@ KINDS = ["measured", "config", "docs", "-"]
 HOP_TYPES = {"Hop 1: client to edge": "client-edge", "Hop 2: edge to backend": "edge-backend",
              "Hop 3: service to service": "service-service"}
 SHARE_LINE = "This report contains account IDs and hostnames. Remove them before you share it."
-ADDRESS_LINE = "Each test reached one address of the hostname."
+ADDRESS_LINE = ("Each test reached one address of the hostname. "
+                "If a hostname has more than one address, the other addresses were not tested.")
+# The cells that name an entry point, an endpoint or a workload. P1-ROW looks for the entry point in these cells.
+NAME_COLUMNS = ["Entry point", "Endpoint", "Backend", "From", "To"]
+# The cell that names the target of a test, for each hop table.
+TARGET_COLUMN = {"Hop 1: client to edge": "Endpoint", "Hop 2: edge to backend": "Backend",
+                 "Hop 3: service to service": "To"}
+IPV4_RE = re.compile(r"^\d{1,3}(\.\d{1,3}){3}(:\d+)?$")
+IPV6_RE = re.compile(r"^\[?[0-9a-f]*:[0-9a-f]*:[0-9a-f:.]*\]?(:\d+)?$", re.I)
 OFFER_RE = re.compile(r"\b(shall i|should i|want me to|would you like|do you want me|i can apply|i will apply|"
                       r"let me know if you want)\b", re.I)
 
@@ -108,6 +123,23 @@ class Report:
 
     def bad(self, line, rule, text):
         self.out.append("%s:%s: %s: %s" % (self.path, line if line else 1, rule, text))
+
+
+def is_none_row(cells):
+    """True for a table row that only says 'none': the first cell is 'none', each other cell is 'none', '-' or empty."""
+    return bool(cells) and cells[0].lower() == "none" and all(c.lower() in ("none", "-", "") for c in cells)
+
+
+def is_ip_address(cell):
+    """True if the cell is an IP address with no hostname. A port after the address is permitted."""
+    c = cell.strip("`").strip()
+    return bool(IPV4_RE.match(c) or IPV6_RE.match(c))
+
+
+def names_entry(row, entry):
+    """True if a name cell of the row has the entry point as a full name, not as a part of a longer name."""
+    pat = re.compile(r"(?<![a-z0-9._-])" + re.escape(entry.casefold()) + r"(?![a-z0-9_-])(?!\.[a-z0-9])")
+    return any(pat.search(row[c].casefold()) for c in NAME_COLUMNS if c in row)
 
 
 def split_row(line):
@@ -263,21 +295,25 @@ def check(path, skill_dir, evidence_ids, traps, skill_version, match_version):
             r.bad(table["line"], "COLUMNS", "table of '%s' has wrong column names" % name)
             continue
         good = []
+        n_data = 0
+        # A row that only says 'none' is the same as the line 'none' below the table. Each other row is a data row.
+        has_none = any(o[1].lower() == "none" for o in other)
         for i, cells in table["rows"]:
+            if name != "Summary" and is_none_row(cells):
+                has_none = True
+                continue
+            n_data += 1
             if len(cells) != len(COLUMNS[name]):
                 r.bad(i, "COLUMNS", "row has %d cells, the table has %d" % (len(cells), len(COLUMNS[name])))
             else:
                 good.append((i, dict(zip(COLUMNS[name], cells))))
         tables[name] = table
         rows_of[name] = good
-        has_none = any(o[1].lower() == "none" for o in other)
         if name != "Summary":
-            data_rows = [row for row in good if row[1][COLUMNS[name][0]].lower() != "none"]
-            if not table["rows"] and not has_none:
+            if not n_data and not has_none:
                 r.bad(table["line"], "EMPTY", "empty table of '%s' must say 'none'" % name)
-            if data_rows and has_none:
+            if n_data and has_none:
                 r.bad(table["line"], "EMPTY", "table of '%s' has rows and also says 'none'" % name)
-            rows_of[name] = data_rows
 
     # Rows
     docs_providers = set()
@@ -320,7 +356,8 @@ def check(path, skill_dir, evidence_ids, traps, skill_version, match_version):
                           "a measured row must start with a test letter, 'log' or 'capture', and a colon")
                 if status == "PQ" and not re.search(r"ML-?KEM", ev, re.I):
                     r.bad(i, "MEASURED-PQ", "a measured PQ row shows no ML-KEM group")
-            if kind == "measured" and re.match(r"^`*(A2|A|B|C|D):", ev):
+            if (kind == "measured" and re.match(r"^`*(A2|A|B|C|D):", ev)
+                    and not is_ip_address(row[TARGET_COLUMN[name]])):
                 tested_hostname = True
             if name == "Hop 2: edge to backend" and status == "PQ" and kind == "config":
                 r.bad(i, "BACKEND-PQ-CONFIG",
@@ -349,11 +386,14 @@ def check(path, skill_dir, evidence_ids, traps, skill_version, match_version):
                 imgs = re.findall(r"`([^`]+)`", row["From"])[:1]
                 if not imgs:
                     r.bad(i, "CLOUDRUN-IMAGE", "a Cloud Run row names no image in backticks")
+                # One image has one row for each destination: a pair that the user names is a row (report.md).
                 for img in imgs:
-                    if img in images:
-                        r.bad(i, "CLOUDRUN-IMAGE", "image %s already has a row at line %d" % (img, images[img]))
+                    pair = (img, row["To"].casefold())
+                    if pair in images:
+                        r.bad(i, "CLOUDRUN-IMAGE", "image %s with the same 'To' cell already has a row at line %d"
+                              % (img, images[pair]))
                     else:
-                        images[img] = i
+                        images[pair] = i
 
     # Summary
     srows = rows_of.get("Summary", [])
@@ -415,21 +455,30 @@ def check(path, skill_dir, evidence_ids, traps, skill_version, match_version):
             r.bad(i, "P1-TRAP", "trap %s has no P1 priority (%s)" % (trap, "/".join(sorted(traps[trap]))))
         if entry.lower() != "all endpoints":
             statuses = []
+            others = []
             for name in HOP_TYPES:
                 for _, row in rows_of.get(name, []):
-                    flat = " ".join(row.values()).casefold()
-                    if entry.casefold() in flat:
+                    if names_entry(row, entry):
                         failed = row["Status"] == "UNKNOWN" and trap == "HANDSHAKE-FAILS" and "HANDSHAKE-FAILS" in row["Traps"]
                         statuses.append("CLASSICAL" if failed else row["Status"])
+                    else:
+                        others.append(row["Status"])
+            # EDGE-NOT-YOURS is P1 also when a row of the origin is CLASSICAL or NO-TLS (openssl-tests.md).
+            # That row has the name of the origin, not the name of the tested endpoint.
+            if trap == "EDGE-NOT-YOURS":
+                statuses_p1 = statuses + others
+            else:
+                statuses_p1 = statuses
             if not statuses:
-                r.bad(i, "P1-ROW", "entry point '%s' matches no row" % entry)
-            elif not any(s in ("CLASSICAL", "NO-TLS") for s in statuses):
+                r.bad(i, "P1-ROW", "entry point '%s' is in no name cell of a row" % entry)
+            elif not any(s in ("CLASSICAL", "NO-TLS") for s in statuses_p1):
                 r.bad(i, "P1-ROW", "entry point '%s' has no CLASSICAL or NO-TLS row" % entry)
 
     # Mode rules
     nc = by_name.get("Not checked")
     nc_lines = [raw.strip() for _, raw in nc["body"] if raw.strip()] if nc else []
     nc_text = "\n".join(nc_lines)
+    nc_flat = " ".join(nc_text.split())
     if mode == "hostnames-only":
         if rows_of.get("Hop 2: edge to backend"):
             r.bad(by_name["Hop 2: edge to backend"]["line"], "MODE-HOSTNAMES", "hostnames-only mode has no hop 2 row")
@@ -442,8 +491,9 @@ def check(path, skill_dir, evidence_ids, traps, skill_version, match_version):
     for prov in sorted(docs_providers):
         if nc and ("%s: docs only" % prov) not in nc_text:
             r.bad(nc["line"], "DOCS-ONLY", "'Not checked' needs '%s: docs only'" % prov)
-    if nc and tested_hostname and ADDRESS_LINE not in nc_text:
-        r.bad(nc["line"], "ADDRESS-LINE", "a row has a test of openssl-tests.md, so 'Not checked' needs the line '%s ...'" % ADDRESS_LINE)
+    if nc and tested_hostname and ADDRESS_LINE not in nc_flat:
+        r.bad(nc["line"], "ADDRESS-LINE",
+              "a row has a test of a hostname, so 'Not checked' needs the two sentences '%s'" % ADDRESS_LINE)
     if nc:
         if "This skill does not cover:" not in nc_text:
             r.bad(nc["line"], "NOT-CHECKED-FIXED", "'Not checked' has no 'This skill does not cover:' line")

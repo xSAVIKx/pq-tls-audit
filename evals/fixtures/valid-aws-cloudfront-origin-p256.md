@@ -18,7 +18,7 @@
 
 | Provider | Entry point | Endpoint | TLS policy | Status | Evidence type | Evidence | TLS 1.2 accepted | Certificate | Traps |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| AWS | example-distribution | cdn.example.com | TLSv1.3_2025 | PQ | measured | B: Negotiated TLS1.3 group: X25519MLKEM768 | no | ECDSA P-256 | CERT-CLASSICAL |
+| AWS | example-distribution | cdn.example.com | TLSv1.3_2025 | PQ | measured | B: Negotiated TLS1.3 group: X25519MLKEM768 | no | id-ecPublicKey | CERT-CLASSICAL |
 
 ## Hop 2: edge to backend
 

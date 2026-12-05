@@ -18,7 +18,7 @@
 
 | Provider | Entry point | Endpoint | TLS policy | Status | Evidence type | Evidence | TLS 1.2 accepted | Certificate | Traps |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Cloudflare | www.example.com | www.example.com | tls_1_3=on | PQ | measured | B: Negotiated TLS1.3 group: X25519MLKEM768 | yes | ECDSA | CERT-CLASSICAL, TLS12-ACCEPTED |
+| Cloudflare | www.example.com | www.example.com | tls_1_3=on | PQ | measured | B: Negotiated TLS1.3 group: X25519MLKEM768 | yes | id-ecPublicKey | CERT-CLASSICAL, TLS12-ACCEPTED |
 
 ## Hop 2: edge to backend
 

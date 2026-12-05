@@ -18,7 +18,7 @@
 
 | Provider | Entry point | Endpoint | TLS policy | Status | Evidence type | Evidence | TLS 1.2 accepted | Certificate | Traps |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Envoy Gateway | gw-example | shop.example.com | default (no ClientTrafficPolicy) | PQ | measured | B: Negotiated TLS1.3 group: X25519MLKEM768 | yes | ECDSA P-256 | CERT-CLASSICAL, TLS12-ACCEPTED |
+| Envoy Gateway | gw-example | shop.example.com | default (no ClientTrafficPolicy) | PQ | measured | B: Negotiated TLS1.3 group: X25519MLKEM768 | yes | id-ecPublicKey | CERT-CLASSICAL, TLS12-ACCEPTED |
 
 ## Hop 2: edge to backend
 

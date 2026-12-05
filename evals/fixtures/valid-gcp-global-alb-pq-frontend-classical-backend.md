@@ -18,7 +18,7 @@
 
 | Provider | Entry point | Endpoint | TLS policy | Status | Evidence type | Evidence | TLS 1.2 accepted | Certificate | Traps |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| GCP | example-global-lb | app.example.com | no sslPolicy (defaults) | PQ | measured | B: Negotiated TLS1.3 group: X25519MLKEM768 | yes | ECDSA P-256 | TLS12-ACCEPTED, CERT-CLASSICAL |
+| GCP | example-global-lb | app.example.com | no sslPolicy (defaults) | PQ | measured | B: Negotiated TLS1.3 group: X25519MLKEM768 | yes | id-ecPublicKey | TLS12-ACCEPTED, CERT-CLASSICAL |
 
 ## Hop 2: edge to backend
 

@@ -1,3 +1,4 @@
+<!-- expect: HEADER -->
 # Post-quantum TLS audit report
 
 - Skill version: 1.0.0
@@ -18,7 +19,7 @@
 
 | Provider | Entry point | Endpoint | TLS policy | Status | Evidence type | Evidence | TLS 1.2 accepted | Certificate | Traps |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| AWS | example-alb | api.example.com | ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09 | PQ | measured | B: Negotiated TLS1.3 group: X25519MLKEM768 | yes | ECDSA P-256 | TLS12-ACCEPTED, CERT-CLASSICAL |
+| AWS | example-alb | api.example.com | ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09 | PQ | measured | B: Negotiated TLS1.3 group: X25519MLKEM768 | yes | id-ecPublicKey | TLS12-ACCEPTED, CERT-CLASSICAL |
 
 ## Hop 2: edge to backend
 
