@@ -25,7 +25,7 @@
 # Needs the same tools as kubernetes.sh: docker, kind, kubectl, helm, curl, python3, and an OpenSSL 3.5 or later on
 # the host (PQ_OPENSSL). The chart versions are the ones of kubernetes.sh. The script uses its own kubeconfig.
 # On a shared host, run it through the job limiter of that host, if it has one.
-# Exit code: 0 when each target ran, 1 when the cluster did not start, 2 for a wrong argument. Read summary.txt.
+# Exit code: 0 when each target ran, 1 when a needed program is missing or the cluster did not start, 2 for a wrong argument. Read summary.txt.
 set -uo pipefail
 
 SSL=${PQ_OPENSSL:-openssl}
@@ -51,7 +51,7 @@ while [ $# -gt 0 ]; do
     --rmi) RMI=1 ;;
     --out) [ $# -ge 2 ] || { echo "--out needs a directory" >&2; exit 2; }; shift; OUT=$1 ;;
     --kind) [ $# -ge 2 ] || { echo "--kind needs a path" >&2; exit 2; }; shift; KIND=$1 ;;
-    -h | --help) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h | --help) sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) echo "unknown option: $1" >&2; exit 2 ;;
     *) TARGETS="$TARGETS $1" ;;
   esac
@@ -64,6 +64,10 @@ for t in $TARGETS; do
     *) echo "unknown target: $t (one of: envoy-gateway linkerd ingress eg-more ingress-hrr)" >&2; exit 2 ;;
   esac
 done
+# Check the programs before the script deletes or creates a cluster. The cleanup is not active yet.
+for b in docker "$KIND" kubectl helm curl python3 "$SSL"; do
+  command -v "$b" >/dev/null 2>&1 || { echo "$b is not installed or not on the PATH. The script changed nothing." >&2; exit 1; }
+done
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
 W=$OUT/work
@@ -75,7 +79,8 @@ NODE_IMAGES_BEFORE=$(docker image ls -q kindest/node | sort -u)
 log() { printf '%s\n' "$*" | tee -a "$OUT/summary.txt"; }
 
 cleanup() {
-  for p in $PFPIDS; do kill "$p" 2>/dev/null; done
+  # wait: the port-forward ends before the script deletes the cluster. A PID that pf_stop ended is not a child, and wait returns at once.
+  for p in $PFPIDS; do kill "$p" 2>/dev/null; wait "$p" 2>/dev/null; done
   if [ "$KEEP" -eq 0 ]; then "$KIND" delete cluster --name "$CLUSTER" >/dev/null 2>&1; fi
   if [ "$RMI" -eq 1 ] && [ "$KEEP" -eq 0 ]; then
     for i in $(docker image ls -q kindest/node | sort -u); do

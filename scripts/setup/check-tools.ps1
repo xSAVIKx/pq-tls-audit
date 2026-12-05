@@ -31,17 +31,29 @@ $cloudFound = $false
 function Out-Line([string]$Tool, [string]$State, [string]$Text) {
   Write-Output ('{0,-9} {1,-8} {2}' -f $Tool, $State, $Text)
 }
-# Get-FirstLine CMD ARGS: the first line of the output of a command, or empty.
+# Get-FirstLine CMD ARGS: the first line of the output of a command. It is empty when the command
+# is not found, and "unknown-version" when the command fails, gives no output or does not end in time.
 function Get-FirstLine([string]$Cmd, [string[]]$Arguments) {
   $g = Get-Command $Cmd -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
   if (-not $g) { return '' }
   # On Windows, gcloud, aws and az are .cmd files. Start them through cmd.exe.
+  # $IsWindows and not $script:PqWindows: cmd.exe is a real program of Windows only.
   if ($IsWindows -and $g.Source -match '\.(cmd|bat)$') {
-    $r = Invoke-PqNative -File $env:ComSpec -Arguments (@('/d', '/c', $g.Source) + $Arguments) -TimeoutSec 60
+    # "cmd /c" removes the quotation marks around a path that has a special character. The default
+    # path of the Google Cloud SDK is in "C:\Program Files (x86)", and a parenthesis is such a character.
+    # Then cmd.exe splits the path at the space. With /s and one more pair of quotation marks around
+    # the full line, cmd.exe removes only that pair, and the path stays one word.
+    $line = '"' + $g.Source + '"'
+    foreach ($a in $Arguments) { $line += ' ' + $(if ($a -match '\s') { '"' + $a + '"' } else { $a }) }
+    $r = Invoke-PqNative -File $env:ComSpec -RawArguments ('/d /s /c "' + $line + '"') -TimeoutSec 60
   } else {
     $r = Invoke-PqNative -File $g.Source -Arguments $Arguments -TimeoutSec 60
   }
-  return (($r.Output -split "`r?`n") | Where-Object { $_.Trim() } | Select-Object -First 1)
+  # A failed command prints an error message. That line is not a version.
+  if ($r.ExitCode -ne 0) { return 'unknown-version' }
+  $first = ($r.Output -split "`r?`n") | Where-Object { $_.Trim() } | Select-Object -First 1
+  if (-not $first) { return 'unknown-version' }
+  return $first
 }
 
 # openssl

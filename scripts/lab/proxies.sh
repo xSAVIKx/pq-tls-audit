@@ -13,7 +13,7 @@
 #           With no PROXY, all proxies run.
 #   --out   result directory (default: ./proxies-out)
 #   --keep  do not remove the lab network at the end
-#   --rmi   also remove the images that this script lists in IMAGES (only use it for images that you pulled for this lab)
+#   --rmi   also remove the images that this run pulled (proxies and ORIGIN_IMAGE). An image that was on the host before stays.
 # The containers run with --user 0. With a rootless daemon that is your own user, so a private work directory is readable.
 # Needs: docker, curl, and an OpenSSL 3.5 or later on the host (set PQ_OPENSSL to its path).
 # The work directory must be a path that the docker daemon can see. A rootless daemon can not see /tmp of
@@ -66,6 +66,7 @@ ORIGIN_PORT=4433
 ORIGIN_IMAGE=haproxy:lts
 HOSTPORT=18443
 CTRS=""
+RMI_IMAGES=""
 
 log() { printf '%s\n' "$*" | tee -a "$OUT/summary.txt"; }
 
@@ -73,13 +74,19 @@ cleanup() {
   for c in $CTRS; do docker rm -f "$c" >/dev/null 2>&1; done
   if [ "$KEEP" -eq 0 ]; then docker network rm "$NET" >/dev/null 2>&1; fi
   if [ "$RMI" -eq 1 ]; then
-    for k in $PROXIES; do
-      [ -n "${IMAGES[$k]:-}" ] && docker rmi "${IMAGES[$k]}" >/dev/null 2>&1
-    done
+    for i in $RMI_IMAGES; do docker rmi "$i" >/dev/null 2>&1; done
   fi
   return 0
 }
 trap cleanup EXIT
+
+# need_image IMAGE: pull IMAGE when the host does not have it. RMI_IMAGES lists the images that
+# this run pulled, so that --rmi does not remove an image that was on the host before.
+need_image() {
+  docker image inspect "$1" >/dev/null 2>&1 && return 0
+  docker pull -q "$1" >/dev/null || return 1
+  case " $RMI_IMAGES " in *" $1 "*) ;; *) RMI_IMAGES="$RMI_IMAGES $1" ;; esac
+}
 
 # ---- lab setup ----
 docker network inspect "$NET" >/dev/null 2>&1 || docker network create "$NET" >/dev/null || exit 1
@@ -419,9 +426,11 @@ do_envoy() {
   done
 }
 
+# Each proxy needs the origin. Pull its image here, so that --rmi knows that this run pulled it.
+need_image "$ORIGIN_IMAGE" || { log "FAILED: could not pull $ORIGIN_IMAGE"; exit 1; }
 for p in $PROXIES; do
   img=${IMAGES[$p]:-}
-  if ! docker image inspect "$img" >/dev/null 2>&1 && ! docker pull -q "$img" >/dev/null; then
+  if ! need_image "$img"; then
     log "FAILED: could not pull $img; $p did not run"
     FAILED=1
     continue

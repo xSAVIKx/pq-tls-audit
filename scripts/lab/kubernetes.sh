@@ -23,8 +23,8 @@
 # Chart versions are pinned below. The images are the defaults of the chart versions.
 # The script starts a cluster in containers. On a shared host, run it through the job limiter of that host,
 # if it has one.
-# Exit code: 0 when each target ran, 1 when the cluster did not start, 2 for a wrong argument. A failed
-# step inside a target does not change the exit code. Read summary.txt.
+# Exit code: 0 when each target ran, 1 when a needed program is missing or the cluster did not start,
+# 2 for a wrong argument. A failed step inside a target does not change the exit code. Read summary.txt.
 # The script uses the GNU program timeout. On macOS, install coreutils and put gtimeout on the PATH as timeout.
 set -uo pipefail
 
@@ -64,6 +64,10 @@ for t in $TARGETS; do
     *) echo "unknown target: $t (one of: ingress-nginx envoy-gateway istio traefik linkerd)" >&2; exit 2 ;;
   esac
 done
+# Check the programs before the script deletes or creates a cluster. The cleanup is not active yet.
+for b in docker "$KIND" kubectl helm curl python3 timeout "$SSL"; do
+  command -v "$b" >/dev/null 2>&1 || { echo "$b is not installed or not on the PATH. The script changed nothing." >&2; exit 1; }
+done
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
 W=$OUT/work
@@ -75,7 +79,8 @@ NODE_IMAGES_BEFORE=$(docker image ls -q kindest/node | sort -u)
 log() { printf '%s\n' "$*" | tee -a "$OUT/summary.txt"; }
 
 cleanup() {
-  for p in $PFPIDS; do kill "$p" 2>/dev/null; done
+  # wait: the port-forward ends before the script deletes the cluster. A PID that pf_stop ended is not a child, and wait returns at once.
+  for p in $PFPIDS; do kill "$p" 2>/dev/null; wait "$p" 2>/dev/null; done
   if [ "$KEEP" -eq 0 ]; then "$KIND" delete cluster --name "$CLUSTER" >/dev/null 2>&1; fi
   if [ "$RMI" -eq 1 ] && [ "$KEEP" -eq 0 ]; then
     # Only kindest/node images that were not on the host at the start. Other jobs can pull other images.

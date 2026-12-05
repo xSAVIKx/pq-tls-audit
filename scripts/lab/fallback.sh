@@ -21,7 +21,7 @@
 #   With no VARIANT, all variants run. With no --origins, all origins run.
 #   --out   result directory (default: ./fallback-out). It must be a path that the docker daemon can see.
 #   --keep  do not remove the lab network at the end
-#   --rmi   also remove the images of the selected variants and ORIGIN_IMAGE (only for images that you pulled for this lab)
+#   --rmi   also remove the images that this run pulled (proxies and ORIGIN_IMAGE). An image that was on the host before stays.
 # Output: OUT/summary.txt (one RESULT line for each case), OUT/results.tsv, and OUT/CASE/ with the trace,
 #   the proxy log and the response body of each case.
 # Needs: docker, curl, awk, and OpenSSL 3.5 or later on the host (set PQ_OPENSSL to its path).
@@ -80,6 +80,7 @@ chmod 755 "$W" 2>/dev/null || true
 printf 'variant\torigin\thttp\tclienthellos\thrr\ttls\tgroup\tfirst_key_shares\talert\tcipher\torigin_error\terror\n' > "$OUT/results.tsv"
 HOSTPORT=18500
 CTRS=""
+RMI_IMAGES=""
 
 log() { printf '%s\n' "$*" | tee -a "$OUT/summary.txt"; }
 
@@ -87,12 +88,19 @@ cleanup() {
   for c in $CTRS; do docker rm -f "$c" >/dev/null 2>&1; done
   if [ "$KEEP" -eq 0 ]; then docker network rm "$NET" >/dev/null 2>&1; fi
   if [ "$RMI" -eq 1 ]; then
-    for v in $VARIANTS; do docker rmi "${IMAGES[${v%%-*}]}" >/dev/null 2>&1; done
-    docker rmi "$ORIGIN_IMAGE" >/dev/null 2>&1
+    for i in $RMI_IMAGES; do docker rmi "$i" >/dev/null 2>&1; done
   fi
   return 0
 }
 trap cleanup EXIT
+
+# need_image IMAGE: pull IMAGE when the host does not have it. RMI_IMAGES lists the images that
+# this run pulled, so that --rmi does not remove an image that was on the host before.
+need_image() {
+  docker image inspect "$1" >/dev/null 2>&1 && return 0
+  docker pull -q "$1" >/dev/null || return 1
+  case " $RMI_IMAGES " in *" $1 "*) ;; *) RMI_IMAGES="$RMI_IMAGES $1" ;; esac
+}
 
 # ---- lab setup ----
 docker network inspect "$NET" >/dev/null 2>&1 || docker network create "$NET" >/dev/null || exit 1
@@ -386,11 +394,11 @@ for v in $VARIANTS; do
   img=${IMAGES[${v%%-*}]}
   case " $pulled " in *" $img "*) continue ;; esac
   pulled="$pulled $img"
-  if ! docker image inspect "$img" >/dev/null 2>&1 && ! docker pull -q "$img" >/dev/null; then
+  if ! need_image "$img"; then
     log "FAILED: could not pull $img"; exit 1
   fi
 done
-docker image inspect "$ORIGIN_IMAGE" >/dev/null 2>&1 || docker pull -q "$ORIGIN_IMAGE" >/dev/null || { log "FAILED: could not pull $ORIGIN_IMAGE"; exit 1; }
+need_image "$ORIGIN_IMAGE" || { log "FAILED: could not pull $ORIGIN_IMAGE"; exit 1; }
 log "origin image $ORIGIN_IMAGE $(docker image inspect "$ORIGIN_IMAGE" -f '{{index .RepoDigests 0}}')"
 docker run --rm --network none --entrypoint openssl "$ORIGIN_IMAGE" version 2>&1 | sed 's/^/origin /' | tee -a "$OUT/summary.txt"
 for img in $pulled; do log "image $img $(docker image inspect "$img" -f '{{index .RepoDigests 0}}')"; done

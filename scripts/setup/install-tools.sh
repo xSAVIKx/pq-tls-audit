@@ -2,7 +2,8 @@
 # Install the tools that pq-tls-audit uses. It prints the plan first.
 # Usage: install-tools.sh [--dry-run] [--yes] [--with-cloud-cli] [--help]
 #   --dry-run         print the plan and exit; change nothing
-#   --yes             allow the use of sudo when the user is not root
+#   --yes             run the plan. Without --yes the script prints the plan and changes nothing.
+#                     When the user is not root, the script uses sudo for the package commands.
 #   --with-cloud-cli  also install gcloud and aws where an automatic way exists
 # The script never replaces the system OpenSSL. When the OS package is older than 3.5,
 # it offers a container fallback (alpine:3.22 with OpenSSL 3.5 or later) and writes a
@@ -22,7 +23,7 @@ for arg in "$@"; do
     --yes) yes=1 ;;
     --with-cloud-cli) cloud=1 ;;
     -h | --help)
-      sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     *) echo "Unknown option: $arg" >&2; exit 2 ;;
@@ -107,7 +108,13 @@ candidate_version() {
 
 ssl_pkg=openssl
 [ "$pm" = brew ] && ssl_pkg=openssl@3
-ssl_action=none   # none | install | fallback
+ssl_action=none   # none | install | fallback | recheck
+# refresh_cmd: the command that reads the package lists again. dnf reads them by itself.
+refresh_cmd=""
+case $pm in
+  apt) refresh_cmd="apt-get update" ;;
+  apk) refresh_cmd="apk update" ;;
+esac
 if [ "$ssl_ok" -eq 1 ]; then
   notes="$notes
 OpenSSL: found and qualifies, no change."
@@ -119,7 +126,13 @@ else
 OpenSSL: the OS package is $cand, older than 3.5. The script does not replace the system OpenSSL. See the container fallback below."
   elif [ "$ssl_present" -eq 1 ]; then
     # An older OpenSSL is installed and the repository has no version we can confirm.
-    if [ -z "$cand" ]; then
+    if [ -z "$cand" ] && [ -n "$refresh_cmd" ]; then
+      # The package lists can be empty, for example in a fresh container. The plan stage changes
+      # nothing, so the script reads the lists again only when it runs the plan.
+      ssl_action=recheck
+      notes="$notes
+OpenSSL: an older OpenSSL is installed. The repository version is not known, because the package lists can be empty. With --yes, the script runs \"$refresh_cmd\" and reads the version again. If the repository has OpenSSL 3.5 or later, the package manager updates the openssl package. If not, the script keeps the system OpenSSL and uses the container fallback below."
+    elif [ -z "$cand" ]; then
       ssl_action=fallback
       notes="$notes
 OpenSSL: an older OpenSSL is installed and the repository version is unknown. The script does not replace the system OpenSSL. See the container fallback below."
@@ -148,17 +161,27 @@ OpenSSL: not installed. The package manager installs it. The repository version 
 fi
 
 # ---- 3. Build the commands ----
-need=$(echo "$need" | xargs -n1 2>/dev/null | sort -u | xargs 2>/dev/null || true)
-cmds=""
-if [ -n "$need" ]; then
+# build_cmds: set cmds from need. lists_fresh=1 means that "apt-get update" ran already.
+# With ssl_action=recheck, the plan has its own "apt-get update" line, so this one is not needed.
+lists_fresh=0
+build_cmds() {
+  need=$(echo "$need" | xargs -n1 2>/dev/null | sort -u | xargs 2>/dev/null || true)
+  cmds=""
+  [ -n "$need" ] || return 0
   case $pm in
-    apt) cmds="apt-get update
-apt-get install -y --no-install-recommends $need" ;;
+    apt)
+      cmds="apt-get install -y --no-install-recommends $need"
+      if [ "$lists_fresh" -eq 0 ] && [ "$ssl_action" != recheck ]; then
+        cmds="apt-get update
+$cmds"
+      fi
+      ;;
     apk) cmds="apk add --no-cache $need" ;;
     dnf) cmds="dnf install -y --setopt=install_weak_deps=False $need" ;;
     brew) cmds="brew install $need" ;;
   esac
-fi
+}
+build_cmds
 
 # Homebrew: "brew install" does not upgrade an openssl@3 that is installed but too old.
 if [ "$pm" = brew ]; then
@@ -208,8 +231,9 @@ fi
 echo
 echo "PLAN"
 if [ -n "$notes" ]; then printf '%s\n' "$notes" | sed '/^$/d'; fi
-if [ -n "$cmds" ] || [ -n "$cloud_cmds" ]; then
+if [ -n "$cmds" ] || [ -n "$cloud_cmds" ] || [ "$ssl_action" = recheck ]; then
   echo "Commands${sudo_prefix:+ (user is not root, so each line starts with sudo)}:"
+  [ "$ssl_action" = recheck ] && echo "  $sudo_prefix$refresh_cmd"
   [ -n "$cmds" ] && printf '%s\n' "$cmds" | sed "s|^|  $sudo_prefix|"
   [ -n "$cloud_cmds" ] && printf '%s\n' "$cloud_cmds" | sed '/^$/d' | sed "s|^|  $sudo_prefix|"
 else
@@ -223,10 +247,13 @@ if [ -n "$cloud_hint" ]; then
     echo "No automatic install for the cloud CLI on this OS. Use the guides above."
   fi
 fi
-if [ "$ssl_action" = fallback ]; then
+if [ "$ssl_action" = fallback ] || [ "$ssl_action" = recheck ]; then
   echo "Container fallback for OpenSSL: image $FALLBACK_IMAGE, local image $LOCAL_IMAGE."
+  if [ "$ssl_action" = recheck ]; then
+    echo "  The script uses it only when the repository has no OpenSSL 3.5 or later."
+  fi
   if pq_has docker; then
-    echo "  docker is present. Without --dry-run the script builds $LOCAL_IMAGE, prints its version and writes a wrapper script."
+    echo "  docker is present. With --yes the script builds $LOCAL_IMAGE, prints its version and writes a wrapper script."
   else
     echo "  docker is missing. Install docker with the guide of your OS, then run this script again."
   fi
@@ -239,18 +266,22 @@ if [ "$dry" -eq 1 ]; then
 fi
 
 # ---- 5. Run the plan ----
-if [ -n "$sudo_prefix" ] && { [ -n "$cmds" ] || [ -n "$cloud_cmds" ]; }; then
-  if [ "$yes" -ne 1 ]; then
-    echo
-    echo "Root is needed and you are not root. No package command ran."
-    echo "Run the commands above yourself, or run this script again with --yes to use sudo."
-    # The container fallback needs no root, so the script continues with it.
-    [ "$ssl_action" = fallback ] || exit 0
-    cmds=""
-    cloud_cmds=""
-  else
-    pq_has sudo || { echo "sudo is not installed. Run the commands above as root." >&2; exit 1; }
+# pkg_work: 1 when the plan has a command of the package manager. work: 1 when the plan changes the host.
+pkg_work=0
+if [ -n "$cmds" ] || [ -n "$cloud_cmds" ] || [ "$ssl_action" = recheck ]; then pkg_work=1; fi
+work=$pkg_work
+[ "$ssl_action" = fallback ] && work=1
+if [ "$work" -eq 1 ] && [ "$yes" -ne 1 ]; then
+  echo
+  echo "No command ran. Run this script again with --yes to run the plan."
+  if [ -n "$sudo_prefix" ] && [ "$pkg_work" -eq 1 ]; then
+    echo "You are not root. With --yes the script uses sudo for the package commands."
+    echo "You can also run the commands above yourself."
   fi
+  exit 0
+fi
+if [ -n "$sudo_prefix" ] && [ "$pkg_work" -eq 1 ]; then
+  pq_has sudo || { echo "sudo is not installed. Run the commands above as root." >&2; exit 1; }
 fi
 
 run_lines() {
@@ -262,6 +293,20 @@ run_lines() {
     $sudo_prefix sh -c "$cmd" </dev/null
   done
 }
+if [ "$ssl_action" = recheck ]; then
+  run_lines "$refresh_cmd"
+  lists_fresh=1
+  cand=$(candidate_version || true)
+  if [ -n "$cand" ] && pq_version_ge "$cand" 3 5; then
+    echo "The repository has OpenSSL $cand. The package manager updates the openssl package."
+    ssl_action=install
+    add_pkg "$ssl_pkg"
+  else
+    echo "The repository has no OpenSSL 3.5 or later (version found: ${cand:-none}). The script keeps the system OpenSSL and uses the container fallback."
+    ssl_action=fallback
+  fi
+  build_cmds
+fi
 if [ -n "$cmds" ]; then run_lines "$cmds"; fi
 if [ -n "$cloud_cmds" ]; then run_lines "$cloud_cmds"; fi
 

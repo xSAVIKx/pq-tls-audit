@@ -7,10 +7,15 @@ Set-StrictMode -Version 3
 
 # The test switch PQ_SETUP_ASSUME_WINDOWS=1 runs the Windows plan logic on Linux or macOS.
 # It is for the tests of this repository only. It installs nothing.
+# Only the plan logic of install-tools.ps1 reads $script:PqWindows. Each function below that reads
+# the host (program paths, the registry, administrator rights, cmd.exe) uses $IsWindows on purpose:
+# with the test switch on Linux, these functions must report the real host and must not call Windows.
 $script:PqWindows = $IsWindows -or ($env:PQ_SETUP_ASSUME_WINDOWS -eq '1')
 
-# Invoke-PqNative FILE ARGS [-TimeoutSec N] [-Stdin TEXT]: run a program with a time limit.
+# Invoke-PqNative FILE ARGS [-TimeoutSec N] [-Stdin TEXT] [-RawArguments LINE]: run a program with a time limit.
 # Standard input is closed at once (the same as </dev/null), or gets TEXT.
+# -RawArguments gives the full argument line as one string, in place of ARGS. The function does not
+# quote it. Use it only for cmd.exe, which has its own rules for quotation marks.
 # Returns an object: Output (stdout, then stderr), ExitCode, TimedOut.
 # On a timeout, the function stops the program and its child processes.
 function Invoke-PqNative {
@@ -18,10 +23,15 @@ function Invoke-PqNative {
     [Parameter(Mandatory)][string]$File,
     [string[]]$Arguments = @(),
     [int]$TimeoutSec = 30,
-    [string]$Stdin = ''
+    [string]$Stdin = '',
+    [string]$RawArguments = ''
   )
   $psi = [System.Diagnostics.ProcessStartInfo]::new($File)
-  foreach ($a in $Arguments) { $psi.ArgumentList.Add($a) }
+  if ($RawArguments) {
+    $psi.Arguments = $RawArguments
+  } else {
+    foreach ($a in $Arguments) { $psi.ArgumentList.Add($a) }
+  }
   $psi.RedirectStandardInput = $true
   $psi.RedirectStandardOutput = $true
   $psi.RedirectStandardError = $true
@@ -37,8 +47,14 @@ function Invoke-PqNative {
   # Read both streams at the same time, so that a full pipe cannot block the program.
   $out = $p.StandardOutput.ReadToEndAsync()
   $err = $p.StandardError.ReadToEndAsync()
-  if ($Stdin) { $p.StandardInput.Write($Stdin) }
-  $p.StandardInput.Close()
+  # A program that ends before it reads its standard input closes the pipe. The write then fails.
+  # That is not an error of this function: the exit code and the output tell the caller the result.
+  try {
+    if ($Stdin) { $p.StandardInput.Write($Stdin) }
+    $p.StandardInput.Close()
+  } catch [System.IO.IOException] {
+    $null = $_
+  }
   $timedOut = -not $p.WaitForExit($TimeoutSec * 1000)
   if ($timedOut) {
     try { $p.Kill($true) } catch { $null = $_ }

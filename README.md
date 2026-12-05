@@ -105,14 +105,14 @@ tools. They are optional. The skill does not need them.
 ```sh
 scripts/setup/check-tools.sh               # one line for each tool: found or MISSING
 scripts/setup/install-tools.sh --dry-run   # print the plan, change nothing
-scripts/setup/install-tools.sh             # run the plan
+scripts/setup/install-tools.sh --yes       # run the plan
 scripts/selftest.sh                        # check the OpenSSL tests and their parsing
 ```
 
-`install-tools.sh` knows apt, apk, dnf and Homebrew. The tested systems are in the table below. If you are not root, it
-prints the commands and runs no package command. Add `--yes` to run them with
-`sudo`. It never replaces the OpenSSL of the system. If the OS package is
-older than 3.5, for example on Debian 12, it builds a local container image
+`install-tools.sh` knows apt, apk, dnf and Homebrew. The tested systems are in the table below. Without `--yes`, the script
+prints the plan and changes nothing. With `--yes`, it runs the plan. If you
+are not root, it uses `sudo` for the package commands. It never replaces the OpenSSL of the system. If the OS package is
+older than 3.5, for example on Debian 12, the script with `--yes` builds a local container image
 with OpenSSL 3.5 and writes a wrapper script for it in
 `~/.local/share/pq-tls-audit/bin/openssl`. Give that path to the agent, or
 set `PQ_OPENSSL` to it for the scripts. A shell function is not sufficient,
@@ -141,11 +141,14 @@ The three exit codes of 1 are the intended result. The script keeps the old
 OpenSSL, finds no docker, and says so. The container fallback itself ran
 earlier on a host with docker. It did not run inside these containers.
 
-Also tested: as a user who is not root, the script prints each command with
-`sudo` and runs no package command (exit 0). When the OpenSSL of the OS is too
-old, the script continues with the container fallback, and the exit code is 1
-if docker is missing. With `--yes` and no `sudo`
-installed, it prints an error and exits with 1. Earlier tests (host,
+Also tested: without `--yes`, the script prints the plan and runs no command
+(exit 0). This was tested as root in `debian:13` and as a user who is not
+root in `debian:12`. With `--yes` and no `sudo` installed, a user who is not
+root gets an error and exit code 1. With `--yes` as root, when the OpenSSL
+of the OS is too old, the script continues with the container fallback, and
+the exit code is 1 if docker is missing. If an older OpenSSL is installed
+and the package lists are empty, the script with `--yes` updates the lists
+first and then reads the repository version. Earlier tests (host,
 `ubuntu:24.04`) used `--dry-run` and tools that were already installed.
 
 **macOS and Homebrew: not tested on a real Mac.** The author has no Mac. The
