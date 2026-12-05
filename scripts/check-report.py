@@ -13,6 +13,7 @@ NOT_CHECKED = [
     "Whether each CLASSICAL or NO-TLS row has a line in 'What to change'.",
     "Whether the evidence ID that a row cites supports the status of that row.",
     "Whether the exact output line of a measured row is real.",
+    "Whether the final group in a log or capture cell is an ML-KEM group. MEASURED-PQ only looks for the text ML-KEM in the cell.",
     "The sort order of the 'What to change' lines by trap ID and entry point.",
     "The text of each 'Not checked' line, other than the key phrases that the script names.",
     "Whether an UNKNOWN hop names the test that would decide it.",
@@ -49,6 +50,8 @@ RULES = [
     ("P1-ROW", "a P1 line names a row, and that row is CLASSICAL or NO-TLS"),
     ("MODE-HOSTNAMES", "in hostnames-only mode: no hop 2 row, no config evidence, and the 'No cloud access' line"),
     ("DOCS-ONLY", "a Cloudflare or Azure row with docs evidence needs the line 'docs only' for that provider"),
+    ("BACKEND-PQ-CONFIG", "a hop 2 row is not PQ with the evidence type config"),
+    ("ADDRESS-LINE", "a measured row with a test letter needs the line 'Each test reached one address of the hostname.'"),
     ("NOT-CHECKED-FIXED", "'Not checked' has the line 'This skill does not cover:' and ends with the share warning"),
     ("NO-OFFER", "the report does not offer to apply the changes"),
 ]
@@ -90,6 +93,7 @@ KINDS = ["measured", "config", "docs", "-"]
 HOP_TYPES = {"Hop 1: client to edge": "client-edge", "Hop 2: edge to backend": "edge-backend",
              "Hop 3: service to service": "service-service"}
 SHARE_LINE = "This report contains account IDs and hostnames. Remove them before you share it."
+ADDRESS_LINE = "Each test reached one address of the hostname."
 OFFER_RE = re.compile(r"\b(shall i|should i|want me to|would you like|do you want me|i can apply|i will apply|"
                       r"let me know if you want)\b", re.I)
 
@@ -274,6 +278,7 @@ def check(path, skill_dir, evidence_ids, traps, skill_version, match_version):
 
     # Rows
     docs_providers = set()
+    tested_hostname = False
     images = {}
     for name in ("Hop 1: client to edge", "Hop 2: edge to backend", "Hop 3: service to service"):
         rows = rows_of.get(name, [])
@@ -303,6 +308,11 @@ def check(path, skill_dir, evidence_ids, traps, skill_version, match_version):
                           "a measured row must start with a test letter, 'log' or 'capture', and a colon")
                 if status == "PQ" and not re.search(r"ML-?KEM", ev, re.I):
                     r.bad(i, "MEASURED-PQ", "a measured PQ row shows no ML-KEM group")
+            if kind == "measured" and re.match(r"^`*(A2|A|B|C|D):", ev):
+                tested_hostname = True
+            if name == "Hop 2: edge to backend" and status == "PQ" and kind == "config":
+                r.bad(i, "BACKEND-PQ-CONFIG",
+                      "a backend hop is not PQ from a setting; the origin selects the group (proxies.md, kubernetes.md)")
             if name == "Hop 3: service to service" and status == "PQ" and kind != "measured":
                 r.bad(i, "EGRESS-PQ", "egress PQ needs a handshake record (evidence type measured), not '%s'" % kind)
             if "TLS 1.2 accepted" in row and row["TLS 1.2 accepted"].strip("`") not in ("yes", "no", "not tested"):
@@ -419,6 +429,8 @@ def check(path, skill_dir, evidence_ids, traps, skill_version, match_version):
     for prov in sorted(docs_providers):
         if nc and ("%s: docs only" % prov) not in nc_text:
             r.bad(nc["line"], "DOCS-ONLY", "'Not checked' needs '%s: docs only'" % prov)
+    if nc and tested_hostname and ADDRESS_LINE not in nc_text:
+        r.bad(nc["line"], "ADDRESS-LINE", "a row has a test of openssl-tests.md, so 'Not checked' needs the line '%s ...'" % ADDRESS_LINE)
     if nc:
         if "This skill does not cover:" not in nc_text:
             r.bad(nc["line"], "NOT-CHECKED-FIXED", "'Not checked' has no 'This skill does not cover:' line")

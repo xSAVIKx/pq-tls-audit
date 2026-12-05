@@ -290,7 +290,7 @@ if [ "$ssl_action" = fallback ]; then
   wrap_dir=${XDG_DATA_HOME:-$HOME/.local/share}/pq-tls-audit/bin
   wrapper=$wrap_dir/openssl
   mkdir -p "$wrap_dir"
-  printf '#!/bin/sh\n# Made by pq-tls-audit install-tools.sh. Runs OpenSSL in the container image %s.\nexec docker run --rm -i --network host %s "$@"\n' \
+  printf '#!/bin/sh\n# Made by pq-tls-audit install-tools.sh. Runs OpenSSL in the container image %s.\n# --init: without it, openssl is process 1 of the container and does not stop on the signal of "timeout".\nexec docker run --rm -i --init --network host %s "$@"\n' \
     "$LOCAL_IMAGE" "$LOCAL_IMAGE" > "$wrapper"
   chmod 755 "$wrapper"
   PQ_OPENSSL=$wrapper

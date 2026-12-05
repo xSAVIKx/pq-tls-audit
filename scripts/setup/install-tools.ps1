@@ -175,6 +175,11 @@ if ($pkgs.Contains('OpenSsl') -and -not $pm) {
   [Console]::Error.WriteLine('OpenSSL 3.5 or later is missing and no package manager is found. Install one of the programs above, then run this script again.')
   exit 1
 }
+if ($pkgs.Count -gt 0 -and -not $pm) {
+  # install-tools.sh also stops with 1 when it has no package manager.
+  [Console]::Error.WriteLine('A tool is missing and no package manager is found. Install one of the programs above, then run this script again.')
+  exit 1
+}
 if ($cmds.Count -eq 0) {
   Write-Output ''
   Write-Output 'Result:'
@@ -199,7 +204,10 @@ if ($needAdmin -and -not $admin) {
 $failed = 0
 foreach ($c in $cmds) {
   Write-Output "+ $($c -join ' ')"
-  $exe = $c[0]
+  # Use the program file (winget.exe, scoop.cmd, choco.exe), not a .ps1 shim of the same name.
+  # A .ps1 shim runs in this session, with the error mode and the exit code rules of this script.
+  $app = Get-Command $c[0] -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+  $exe = if ($app) { $app.Source } else { $c[0] }
   $rest = @($c | Select-Object -Skip 1)
   # $null | : a command that reads standard input must not wait for it.
   $null | & $exe @rest 2>&1 | ForEach-Object { Write-Output "  $_" }
@@ -215,14 +223,19 @@ $ssl = Find-PqOpenSsl
 $rc = 0
 if ($ssl) {
   Write-Output "OpenSSL after the plan: $(Get-PqSslVersion $ssl) at $ssl"
-  if (-not ((Get-Command openssl -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source -eq $ssl)) {
+  # No openssl on the PATH gives $null here. Strict mode stops the script on a property of $null.
+  $first = Get-Command openssl -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+  if (-not $first -or $first.Source -ne $ssl) {
     Write-Output "This OpenSSL is not the first openssl on the PATH. Give the agent the full path, or set PQ_OPENSSL=$ssl for the scripts."
   }
 } else {
   Write-Output 'OpenSSL 3.5 or later with X25519MLKEM768 is still not found.'
   $rc = 1
 }
-if ($failed -gt 0) { Write-Output "$failed command(s) gave a non-zero exit code. See the lines above." }
+if ($failed -gt 0) {
+  Write-Output "$failed command(s) gave a non-zero exit code. See the lines above."
+  $rc = 1
+}
 Write-Output ''
 Write-Output 'Result:'
 & (Join-Path $PSScriptRoot 'check-tools.ps1')

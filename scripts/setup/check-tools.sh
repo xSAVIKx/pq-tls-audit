@@ -104,6 +104,11 @@ if pq_has kubectl; then
 else
   line kubectl MISSING "optional, to read the objects of a Kubernetes cluster"
 fi
+if pq_has wrangler; then
+  line wrangler found "optional, for Cloudflare Workers and tunnels without an API token"
+else
+  line wrangler MISSING "optional, for Cloudflare Workers and tunnels without an API token"
+fi
 
 # docker (optional)
 if pq_has docker; then

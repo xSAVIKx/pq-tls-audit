@@ -106,6 +106,7 @@ column name|s/| TLS policy |/| Policy |/
 section order|s/^## What to change$/## Not checked X/
 P1 with a P2 trap|s/^1\. \[P2\]/1. [P1]/
 missing share line|/Remove them before you share it/d
+missing address line|/Each test reached one address of the hostname/d
 summary count|s/| client-edge | 1 | 0 |/| client-edge | 0 | 1 |/
 EOM
 rm -f "$tmp"

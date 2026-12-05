@@ -76,7 +76,8 @@ W=$OUT/work
 mkdir -p "$W"
 chmod 755 "$W" 2>/dev/null || true
 : > "$OUT/summary.txt"
-printf 'variant\torigin\thttp\thrr\ttls\tgroup\tclienthellos\tfirst_key_shares\talert\tcipher\torigin_error\terror\n' > "$OUT/results.tsv"
+# The column order is the order of the words in trace_facts and lab_case.
+printf 'variant\torigin\thttp\tclienthellos\thrr\ttls\tgroup\tfirst_key_shares\talert\tcipher\torigin_error\terror\n' > "$OUT/results.tsv"
 HOSTPORT=18500
 CTRS=""
 
@@ -123,7 +124,7 @@ start_origin() {
   # shellcheck disable=SC2086  # args is a list of words on purpose
   docker run -d --name "$name" --network "$NET" --network-alias origin --user 0 -v "$W:/c:ro" --entrypoint stdbuf "$ORIGIN_IMAGE" \
     -oL -eL openssl s_server -accept "$ORIGIN_PORT" -cert /c/cert.pem -key /c/key.pem -www -trace $args \
-    >/dev/null 2>"$OUT/$name.run-err.txt" || log "$name: origin failed to start"
+    >/dev/null 2>"$OUT/$name.run-err.txt" || { log "$name: origin failed to start"; FAILED=1; }
   sleep 2
 }
 
@@ -207,6 +208,8 @@ lab_case() {
     FAILED=1; docker rm -f "$oname" >/dev/null 2>&1; return 1
   fi
   code=$(timeout 40 curl -sk -m 25 -o "$d/body.txt" -w '%{http_code}' "https://127.0.0.1:$HOSTPORT/" 2>"$d/curl-err.txt")
+  # No status code: curl or timeout did not run. A proxy error still gives a code (502, 503 or 000).
+  if [ -z "$code" ]; then log "$variant-$origin: no HTTP status code, see $d/curl-err.txt"; FAILED=1; fi
   sleep 1
   docker logs "$oname" > "$d/origin-trace.txt" 2>&1
   docker logs "$pname" > "$d/proxy.log" 2>&1
@@ -391,11 +394,16 @@ docker image inspect "$ORIGIN_IMAGE" >/dev/null 2>&1 || docker pull -q "$ORIGIN_
 log "origin image $ORIGIN_IMAGE $(docker image inspect "$ORIGIN_IMAGE" -f '{{index .RepoDigests 0}}')"
 docker run --rm --network none --entrypoint openssl "$ORIGIN_IMAGE" version 2>&1 | sed 's/^/origin /' | tee -a "$OUT/summary.txt"
 for img in $pulled; do log "image $img $(docker image inspect "$img" -f '{{index .RepoDigests 0}}')"; done
-docker run --rm --network none --entrypoint nginx "${IMAGES[nginx]}" -V 2>&1 | grep -e '^nginx version' -e 'built with OpenSSL' | tee -a "$OUT/summary.txt"
-docker run --rm --network none "${IMAGES[haproxy]}" haproxy -vv 2>&1 | grep -i -e '^HA-\?Proxy version' -e 'SSL library version' | tee -a "$OUT/summary.txt"
-docker run --rm --network none "${IMAGES[caddy]}" caddy version 2>&1 | tee -a "$OUT/summary.txt"
-docker run --rm --network none "${IMAGES[traefik]}" version 2>&1 | grep -e '^Version' -e '^Go version' | tee -a "$OUT/summary.txt"
-docker run --rm --network none "${IMAGES[envoy]}" --version 2>&1 | grep version | tee -a "$OUT/summary.txt"
+# Print the version of the selected proxies only. A "docker run" of an image that is not selected would pull it.
+for img in $pulled; do
+  case "$img" in
+    "${IMAGES[nginx]}") docker run --rm --network none --entrypoint nginx "$img" -V 2>&1 | grep -e '^nginx version' -e 'built with OpenSSL' | tee -a "$OUT/summary.txt" ;;
+    "${IMAGES[haproxy]}") docker run --rm --network none "$img" haproxy -vv 2>&1 | grep -i -e '^HA-\?Proxy version' -e 'SSL library version' | tee -a "$OUT/summary.txt" ;;
+    "${IMAGES[caddy]}") docker run --rm --network none "$img" caddy version 2>&1 | tee -a "$OUT/summary.txt" ;;
+    "${IMAGES[traefik]}") docker run --rm --network none "$img" version 2>&1 | grep -e '^Version' -e '^Go version' | tee -a "$OUT/summary.txt" ;;
+    "${IMAGES[envoy]}") docker run --rm --network none "$img" --version 2>&1 | grep version | tee -a "$OUT/summary.txt" ;;
+  esac
+done
 
 for v in $VARIANTS; do
   proxy=${v%%-*}

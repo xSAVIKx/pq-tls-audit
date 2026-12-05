@@ -63,7 +63,7 @@ if ($ssl) {
 $gitRoot = if ($IsWindows) { Get-PqGitRoot } else { '' }
 if ($IsWindows) {
   # timeout.exe of Windows waits for a number of seconds. It is not the timeout of GNU coreutils.
-  Out-Line timeout found 'PowerShell 7 jobs (Wait-Job -Timeout), see references/windows.md; timeout.exe of Windows is a different program'
+  Out-Line timeout found 'PowerShell 7 jobs (Wait-Job -Timeout and Stop-Job), see references/windows.md; timeout.exe of Windows is a different program'
   if ($gitRoot -and (Test-Path -LiteralPath (Join-Path $gitRoot 'usr\bin\timeout.exe'))) {
     Out-Line timeout found "GNU timeout in Git Bash at $(Join-Path $gitRoot 'usr\bin\timeout.exe')"
   }
@@ -125,6 +125,11 @@ if (Test-PqHas kubectl) {
   Out-Line kubectl found 'optional, to read the objects of a Kubernetes cluster'
 } else {
   Out-Line kubectl MISSING 'optional, to read the objects of a Kubernetes cluster'
+}
+if (Test-PqHas wrangler) {
+  Out-Line wrangler found 'optional, for Cloudflare Workers and tunnels without an API token'
+} else {
+  Out-Line wrangler MISSING 'optional, for Cloudflare Workers and tunnels without an API token'
 }
 
 # docker (optional)
