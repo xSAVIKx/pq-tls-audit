@@ -217,15 +217,18 @@ read `protocol`. Do rule 1 before rule 4.
    endpoint of a regional internet NEG, add the note "the load balancer does
    not validate the certificate of this origin by default (D18)". For a
    regional internet NEG or an `INTERNET_IP_PORT` endpoint, also add the note
-   "measured for a global `INTERNET_FQDN_PORT` endpoint only".
+   "measured for a global `INTERNET_FQDN_PORT` endpoint only". For `HTTP2`,
+   add the note "measured with `HTTPS` only (D17)".
 4. `protocol` is `HTTP`, `TCP` or `H2C`: status `NO-TLS`, evidence type
    `config`. For an instance group or a zonal NEG, add the note "Google
    encrypts this traffic below TLS. The load balancing documentation does not
    say that this encryption is post-quantum."
 5. `protocol` is `HTTPS`, `HTTP2` or `SSL`: status `CLASSICAL`, evidence type
    `docs`, evidence `D1, D7, D44`. For `HTTP2`, the evidence is
-   `D1, D7, D44, D98`. Add the trap `GCP-BACKEND`. For a backend
-   of a GKE Gateway, the evidence is `D1, D45`.
+   `D1, D7, D44, D98`. For `HTTP2` on a load balancer that is not a global
+   external Application Load Balancer, add the note "`HTTP2` measured on the
+   global external Application Load Balancer only (D98)". Add the trap
+   `GCP-BACKEND`. For a backend of a GKE Gateway, the evidence is `D1, D45`.
 
 Rule 5 does not depend on the SSL policy. The SSL policy changes the client
 hop only. The regional external and the regional internal Application Load
@@ -264,4 +267,4 @@ same for a post-quantum handshake and a classical handshake of one client
 
 ## Evidence
 
-This file uses D1, D7, D15, D17, D18, D20, D43 to D49 and D79 of `evidence.md`.
+This file uses D1, D7, D15, D17, D18, D20, D43 to D49, D79 and D98 of `evidence.md`.

@@ -11,7 +11,7 @@ hops: client to ingress (the data plane is the server), ingress to backend pod
 (the data plane is the client), and proxy to proxy inside a mesh.
 `scripts/lab/kubernetes.sh` rebuilds the lab. A second script,
 `scripts/lab/kubernetes-gaps.sh`, rebuilds the measurements of the part "Gaps
-(second lab)".
+(second lab)", which also has the cases of the third lab.
 
 ## How to use this file
 
@@ -54,9 +54,10 @@ cloud load balancer in front of them.
 This first lab did not measure an origin without `X25519MLKEM768`, a Hello
 Retry Request, a certificate check by the client, other versions, or more than
 one node. The second lab (D86) measured an origin without `X25519MLKEM768`, and
-the gaps that the data plane parts below name. Each case of the second lab ran
-once. It did not measure a Hello Retry Request, a certificate check by the
-client, other versions, or more than one node.
+the gaps that the data plane parts below name. The third lab (D93) measured a
+Hello Retry Request, TLS 1.2 origins with an RSA certificate, and the
+`Backend` resource. Each case of the second lab and of the third lab ran
+once. These labs did not measure other versions or more than one node.
 
 ## Results
 
@@ -124,7 +125,10 @@ backend.
    (`[X25519MLKEM768, X25519]`). Setting, backend side: an `EnvoyProxy` with
    `spec.backendTLS.ecdhCurves`, referenced by the `parametersRef` of the
    `GatewayClass`. Both gave the same result as the default. The Envoy
-   `config_dump` showed `ecdh_curves ['X25519MLKEM768', 'X25519']`.
+   `config_dump` showed `ecdh_curves ['X25519MLKEM768', 'X25519']`. The
+   Envoy Gateway documentation says that a `Gateway` can also name an
+   `EnvoyProxy` in `spec.infrastructure.parametersRef` (D101). The lab did
+   not measure that. Read both objects.
 5. With `[X25519]` in both objects, test A did not complete and the backend
    hop negotiated `x25519`. A group list without ML-KEM turns PQ off.
 6. For the `Backend` resource (`spec.tls`), for a backend without a
@@ -194,6 +198,15 @@ Chart `traefik` 43.1.0, Traefik 3.8.0, Go 1.27.4, the same version as the
 container of D27. The results equal D27: the server default accepts
 `X25519MLKEM768` and also `SecP256r1MLKEM768` (test A2 completed), and the
 backend ClientHello offers `X25519MLKEM768` and `x25519` key shares.
+
+The backend result is for a Service port with the name `https`. The Traefik
+documentation gives three cases in which the Ingress provider uses TLS to
+the pod: the Service port is `443`, the name of the Service port starts with
+`https`, or the Service has the annotation
+`traefik.ingress.kubernetes.io/service.serversscheme: https` (D102). The lab
+did not measure a Service without them. For such a Service, do not use the
+backend result of this part. Read the Service (command 5 of "What to read in
+a cluster"), or ask the user for the protocol of the backend port.
 
 1. Setting, server side: a `TLSOption` with `curvePreferences: [X25519MLKEM768,
    X25519]`, selected by the annotation
@@ -332,8 +345,10 @@ helm value `config.envoyGateway.extensionApis.enableBackend=true`. The lab used
 2. PQ origin: `X25519MLKEM768`. Classical origin: `x25519`, HTTP 200. Origin
    with P-256 only: Hello Retry Request, then `secp256r1`, HTTP 200.
 3. A hop through a `Backend` is `PQ` or `CLASSICAL` by the origin, as for a
-   `BackendTLSPolicy`. The lab did not test a `Backend` with an `ecdhCurves`
-   list, or with a `BackendTLSPolicy` on the same backend.
+   `BackendTLSPolicy`. The API of `Backend` `spec.tls` also has `ecdhCurves`,
+   `minVersion` and `maxVersion` (D101). The lab did not test a `Backend`
+   with an `ecdhCurves` list, or with a `BackendTLSPolicy` on the same
+   backend.
 
 ### Linkerd: hops to and from an unmeshed pod (D90, D91)
 
@@ -357,7 +372,8 @@ helm value `config.envoyGateway.extensionApis.enableBackend=true`. The lab used
    hop.
 4. A pod can start without the sidecar when the injector does not serve yet
    (the first run of the lab). List the containers of the pods before you trust
-   a mesh result.
+   a mesh result. Use command 1b of "What to read in a cluster". Do not print
+   the full Pod object.
 
 ### ingress-nginx and Traefik: classical backend, default settings (D92)
 
@@ -392,17 +408,37 @@ checked".
    `jq -r '[.items[].spec | (.containers[], (.initContainers // [])[]) | .image] | unique | .[]'`.
    The result is the list of image names only. Look for
    `ingress-nginx/controller`, `envoyproxy/envoy`, `istio/proxyv2`,
-   `istio/ztunnel`, `traefik` and `linkerd/proxy`.
+   `istio/ztunnel`, `traefik` and `linkerd/proxy`. Command 1b gives the
+   container names of each pod: `kubectl get pods -A -o json`, piped into
+   `jq -r '.items[] | [.metadata.namespace, .metadata.name, ([.spec | (.containers[], (.initContainers // [])[]) | .name] | join(","))] | @tsv'`.
+   A meshed pod has a container `istio-proxy` or `linkerd-proxy`. The result
+   has names only.
 2. ingress-nginx: `kubectl -n NAMESPACE get configmap ingress-nginx-controller -o json`,
-   piped into `jq '.data | {"ssl-ecdh-curve","ssl-protocols","http-snippet","server-snippet"}'`.
+   piped into
+   `jq '.data | {"ssl-ecdh-curve","ssl-protocols",snippets:[(."http-snippet",."server-snippet",."location-snippet") | strings | split("\n")[] | select(test("ssl_"))]}'`.
    Then `kubectl get ingress -A -o json`, piped into
-   `jq '[.items[] | {namespace:.metadata.namespace,name:.metadata.name,annotations:((.metadata.annotations // {}) | with_entries(select(.key | test("backend-protocol|ssl-ciphers|configuration-snippet|^traefik.ingress.kubernetes.io"))))}]'`.
+   `jq '[.items[] | {namespace:.metadata.namespace,name:.metadata.name,annotations:((.metadata.annotations // {}) | with_entries(select(.key | test("backend-protocol|ssl-ciphers|proxy-ssl-protocols|snippet$|^traefik.ingress.kubernetes.io")) | if (.key | test("snippet$")) then .value |= [split("\n")[] | select(test("ssl_"))] else . end))}]'`.
+   The two filters print only the lines of a snippet that contain `ssl_`, for
+   example `proxy_ssl_conf_command` and `proxy_ssl_protocols`. The other
+   lines of a snippet stay out of the output.
 3. Envoy Gateway: `kubectl get clienttrafficpolicies.gateway.envoyproxy.io -A -o yaml`,
-   `kubectl get backendtlspolicies -A -o yaml`,
+   `kubectl get backendtlspolicies.gateway.networking.k8s.io -A -o yaml`,
    `kubectl get envoyproxies.gateway.envoyproxy.io -A -o yaml`,
    `kubectl get backends.gateway.envoyproxy.io -A -o yaml` and
-   `kubectl get gatewayclass -o yaml` (for the `parametersRef`). Look for
-   `ecdhCurves`, `minVersion`, `maxVersion`.
+   `kubectl get gatewayclasses.gateway.networking.k8s.io -o yaml` (for the
+   `parametersRef`). Look for `ecdhCurves`, `minVersion`, `maxVersion`. Then
+   `kubectl get gateways.gateway.networking.k8s.io -A -o json`, piped into
+   `jq '[.items[] | {namespace:.metadata.namespace,name:.metadata.name,class:.spec.gatewayClassName,parametersRef:.spec.infrastructure.parametersRef,listeners:[.spec.listeners[]? | {name,port,protocol,mode:.tls.mode}]}]'`,
+   and `kubectl get httproutes.gateway.networking.k8s.io -A -o json`, piped
+   into
+   `jq '[.items[] | {namespace:.metadata.namespace,name:.metadata.name,parents:[.spec.parentRefs[]?.name],backends:[.spec.rules[]?.backendRefs[]? | {group,kind,name,port}]}]'`.
+   The route filter leaves out the header filters of a route, which can hold
+   a secret. A backend with no `kind` is a `Service`. A backend of the kind
+   `Service` with no `BackendTLSPolicy` gets
+   plain HTTP (D87, D97). A backend of the kind `Backend` can have `spec.tls`
+   (D96). A listener with the mode `Passthrough` does not terminate TLS: the
+   gateway has no `edge-backend` hop for it. If a resource type does not
+   exist, the command fails. Write it in "Not checked".
 4. Istio: `kubectl -n istio-system get configmap istio -o jsonpath='{.data.mesh}'`
    (look for `tlsDefaults`, `meshMTLS`). Then
    `kubectl -n istio-system get deploy istiod -o json` and
@@ -417,7 +453,13 @@ checked".
 5. Traefik: `kubectl get tlsoptions.traefik.io -A -o yaml`,
    `kubectl get serverstransports.traefik.io -A -o yaml`, and the Ingress
    annotations with the prefix `traefik.ingress.kubernetes.io` (command 2
-   prints them).
+   prints them). The annotations `service.serversscheme` and
+   `service.serverstransport` are on the Service (D102). Read them and the
+   port names with `kubectl get services -A -o json`, piped into
+   `jq '[.items[] | {namespace:.metadata.namespace,name:.metadata.name,ports:[.spec.ports[]? | {name,port,appProtocol}],annotations:((.metadata.annotations // {}) | with_entries(select(.key | test("^traefik.ingress.kubernetes.io"))))}]'`.
+   If the user has `IngressRoute` objects, also run
+   `kubectl get ingressroutes.traefik.io -A -o yaml` (look for `scheme` and
+   `serversTransport`).
 6. Linkerd: `kubectl get ns -o yaml` (the annotation `linkerd.io/inject`),
    `kubectl -n linkerd get configmap linkerd-config -o yaml`, and the image tag
    of the container `linkerd-proxy` (command 1 prints the images).
@@ -457,13 +499,18 @@ apply.
     without `P-256` also breaks a TLS 1.2 backend with an ECDSA P-256
     certificate (D94).
 11. A Kubernetes Service with `appProtocol: https` does not make Envoy Gateway
-    use TLS. Without a `BackendTLSPolicy`, the hop is plain HTTP (D87). A
+    use TLS. A route to a Service without a `BackendTLSPolicy` is plain HTTP
+    (D87). A `Backend` with `spec.tls` uses TLS without that policy (D96). A
     backend that accepts plain HTTP gives HTTP 200 and no sign of the missing
     TLS (D97).
 12. Linkerd gives no TLS to an unmeshed hop (D90, D91).
+13. Traefik as an ingress uses TLS to the pod only for a Service port `443`,
+    a port name that starts with `https`, or the Service annotation
+    `service.serversscheme: https` (D102). The lab measured the port name
+    only.
 
 ## Evidence
 
-This file uses D30 to D42, D76, D77 and D86 to D97 of `evidence.md`. It also names D27
+This file uses D30 to D42, D76, D77, D86 to D97, D101 and D102 of `evidence.md`. It also names D27
 and D28, the results for Traefik and Envoy outside a cluster. `proxies.md`
 has those results.

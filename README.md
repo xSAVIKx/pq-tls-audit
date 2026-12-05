@@ -135,7 +135,9 @@ OpenSSL, finds no docker, and says so. The container fallback itself ran
 earlier on a host with docker. It did not run inside these containers.
 
 Also tested: as a user who is not root, the script prints each command with
-`sudo` and runs no package command (exit 0). With `--yes` and no `sudo`
+`sudo` and runs no package command (exit 0). When the OpenSSL of the OS is too
+old, the script continues with the container fallback, and the exit code is 1
+if docker is missing. With `--yes` and no `sudo`
 installed, it prints an error and exits with 1. Earlier tests (host,
 `ubuntu:24.04`) used `--dry-run` and tools that were already installed.
 
@@ -220,14 +222,20 @@ administrator rights ran the scripts in a scheduled task.
 | The same user: `selftest.ps1 -Offline` | Git for Windows | 4.1.0 | yes | 0 (15 checks, 0 failed) |
 
 Also tested on that VM: the PowerShell 7 forms of tests A, B, C and D of
-`references/windows.md` with OpenSSL 4.1.1 and 4.1.0, the time limit against
-an address that does not answer (no output after 5 seconds, no `openssl`
-process left), and the commands of `openssl-tests.md` as written in Git Bash
-(`timeout` exit code 124 after 5 seconds). `SYSTEM` has no `winget` on the
+`references/windows.md` with OpenSSL 4.1.1 and 4.1.0, the time limit
+`Wait-Job -Timeout 5` against an address that does not answer (no output
+after 5 seconds), and the commands of `openssl-tests.md` as written in Git
+Bash (`timeout` exit code 124 after 5 seconds). Each form ran in its own
+`pwsh` process, and no `openssl` process was left after all forms ended.
+`Wait-Job -Timeout` does not stop the job. The forms of `windows.md` now
+also call `Stop-Job`. That addition was tested with PowerShell 7.5.0 on
+Linux only (D100 in `evidence.md`): it stopped the process and removed the
+job. `SYSTEM` has no `winget` on the
 `PATH`. The test called `winget.exe` from the directory of App Installer.
 
 Not tested: Windows 11 and Windows 10 desktops, ARM64, the Server Core image,
-Scoop, winget in a session of a person (with a UAC prompt), an install with
+Scoop, FireDaemon OpenSSL, the `Stop-Job` forms of `windows.md` on Windows,
+winget in a session of a person (with a UAC prompt), an install with
 `-WithCloudCli`, a Linux distribution in WSL, an agent session on Windows, and
 Windows PowerShell 5.1, which the scripts do not support.
 
@@ -250,6 +258,10 @@ Add these entries only when you need them:
 | `"Bash(wrangler:*)"` | Cloudflare Workers and tunnels, without an API token |
 | `"Bash(kubectl:*)"` | GKE Gateway objects and `kubernetes.md` |
 | `"Bash(docker:*)"` | The image checks, and OpenSSL in a container |
+| `"Bash(nslookup:*)"` | Git Bash on Windows, which has no `dig`, `host` or `getent` |
+
+The entries above are for a POSIX shell. No allowlist for the PowerShell 7
+forms of `references/windows.md` was tested.
 
 An allowlist entry for `gcloud`, `aws`, `az`, `kubectl`, `curl` or `wrangler`
 also permits commands that write. This is one more reason to use read-only
@@ -376,7 +388,7 @@ scripts/
   check-report.sh               checks a report against report.md (python3)
   selftest.sh, selftest.ps1     self-test of the OpenSSL tests
   setup/                        optional: check-tools, install-tools and lib, in .sh and .ps1
-  lab/                          proxies.sh and kubernetes.sh: rebuild the labs (docker, kind, helm)
+  lab/                          proxies.sh, fallback.sh, kubernetes.sh and kubernetes-gaps.sh: rebuild the labs (docker, kind, helm)
 evals/
   scenarios.md                  prompt scenarios for a run from start to end
   fixtures/                     valid and invalid example reports

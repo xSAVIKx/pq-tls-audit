@@ -35,7 +35,7 @@ none
 
 ## What to change
 
-1. [P1] no trap - example-nginx - Enable X25519MLKEM768 on the origin, for example with a TLS library of OpenSSL 3.5 or later, and test the origin with test A and test B. The upstream settings of the proxy do not change the result (D81).
+1. [P1] no trap - example-nginx - Enable X25519MLKEM768 on the origin, for example with a TLS library of OpenSSL 3.5 or later, and test the origin with test A and test B, because the upstream settings of the proxy do not change the result (D81).
 2. [P3] CERT-CLASSICAL - all endpoints - No change is possible. Public certificate authorities issue no ML-DSA certificate for a website at the check date.
 3. [P3] TLS12-ACCEPTED - example-nginx - Set `ssl_protocols TLSv1.3;` if no client needs TLS 1.2.
 
