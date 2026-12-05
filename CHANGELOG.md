@@ -2,7 +2,15 @@
 
 ## Unreleased
 
-Optional tool setup and a self-test. The skill files do not change.
+Optional tool setup and a self-test, and a new reference for reverse proxies.
+
+- `references/proxies.md`: measured post-quantum key exchange results for
+  nginx, HAProxy, Caddy, Envoy and Traefik, as a TLS server and as a TLS client
+  of an origin, with the settings that change them. `SKILL.md` routes to it when
+  the user runs one of these proxies. Evidence IDs D22 to D27 in `evidence.md`,
+  measured 2026-12-05 with local containers.
+- `scripts/lab/proxies.sh`: rebuilds the proxy lab with docker. The caller runs
+  it through the host job pool.
 
 - `scripts/setup/check-tools.sh`: prints one line for each tool that the skill
   uses. With `--strict` it exits 1 when a required tool is missing.
