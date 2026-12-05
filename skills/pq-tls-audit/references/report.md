@@ -71,7 +71,9 @@ Rules for the cells:
 2. `Evidence` for `config`: the field and its value, for example
    `SslPolicy=ELBSecurityPolicy-2016-08`.
 3. `Evidence` for `docs`: the statement ID from `evidence.md`, for example `D4`.
-4. `Evidence` for `UNKNOWN`: the test that would decide the status. If a rule
+4. `Evidence` for `UNKNOWN`: the test that would decide the status. A hop with
+   the trap `HANDSHAKE-FAILS` is the exception: it has the evidence type
+   `measured` and the note "the handshake fails, traffic does not flow". If a rule
    gives a configuration fact for the row, write that fact first.
 5. `TLS 1.2 accepted`: `yes`, `no` or `not tested`.
 6. `Certificate`: the public key algorithm from test D, or `not tested`.
@@ -99,7 +101,8 @@ Rules for "Not checked". Always write these lines when they are true:
 2. In `hostnames-only` mode: "No cloud access. Hop 2 and hop 3 were not
    checked. A `PQ` result in hop 1 says nothing about the hops behind it."
 3. Each Region, project or account that you did not scan.
-4. Each `UNKNOWN` hop, with the test that would decide it.
+4. Each `UNKNOWN` hop, with the test that would decide it. Do not write this
+   line for a hop with the trap `HANDSHAKE-FAILS`.
 5. If a row has a status from `azure.md` or `cloudflare.md` with the
    evidence type `docs`, or with the words "from docs": one line for each
    such provider. "Azure: docs only. The author of the skill did not measure
@@ -130,7 +133,8 @@ Rules for "Not checked". Always write these lines when they are true:
 The priority tells the user what to do first. It depends on two facts: where
 the hop is, and if the user can change it.
 
-1. P1: a `CLASSICAL` or `NO-TLS` hop that clients on the public internet use
+1. P1: a hop with the trap `HANDSHAKE-FAILS` (status `UNKNOWN`). Also a
+   `CLASSICAL` or `NO-TLS` hop that clients on the public internet use
    or that crosses the public internet, and the user can make it better. "The
    user can make it better" means one of these: a setting makes the hop `PQ`,
    a setting changes `NO-TLS` to TLS, or the rule names an architecture
@@ -141,7 +145,8 @@ the hop is, and if the user can change it.
    the risk." Then write the architecture option that the trap gives, if it
    gives one. Do not write a P1 line whose text says that no setting changes
    the hop.
-3. P3: an `UNKNOWN` hop, and a trap that is for information.
+3. P3: an `UNKNOWN` hop, and a trap that is for information. The exception is
+   a hop with the trap `HANDSHAKE-FAILS`: it is `UNKNOWN` and it is P1.
 
 Each trap has a priority in the file that defines it. Those priorities obey
 these rules. Use these rules for a row with no trap.

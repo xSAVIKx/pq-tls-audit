@@ -241,7 +241,9 @@ proxy sent a second ClientHello.
 "alert 40" is the TLS alert `handshake_failure(40)` that the origin sent. In
 each of the 36 cases, no connection used an ML-KEM group. Each case with HTTP
 status 200 is a `CLASSICAL` hop. The 200 status and the absence of an error do
-not show a post-quantum exchange.
+not show a post-quantum exchange. Each case with HTTP 502 or 503 and alert 40
+is a failed hop: the status is `UNKNOWN` (rule 5 below, `SKILL.md`, "A hop
+that fails").
 
 What the trace shows:
 
@@ -295,7 +297,7 @@ Rules for the auditor:
 3. If you can reach the origin, test the origin itself with test A and test B
    of `openssl-tests.md`. Test A that does not complete shows that the origin
    has no ML-KEM. In the lab, each proxy hop to such an origin was either
-   `CLASSICAL` or a failed connection.
+   `CLASSICAL` (HTTP 200) or a failed hop (`UNKNOWN`, trap `HANDSHAKE-FAILS`).
 4. A proxy that offers ML-KEM and a classical group falls back to the
    classical group with no error (rows `default` and `pq` of O1, O2). The hop
    becomes `CLASSICAL`. In "What to change", name the origin, not the
@@ -303,9 +305,16 @@ Rules for the auditor:
 5. A proxy that offers ML-KEM only (nginx `Groups X25519MLKEM768`, HAProxy
    `curves X25519MLKEM768`) failed against each classical origin that
    supports TLS 1.3 in the lab. If the user runs such a setting, and the
-   origin has no ML-KEM, the user sees HTTP 502 or 503. Test the origin
-   before you advise this setting. If you cannot test the origin, the status
-   is `UNKNOWN`. Write the setting in the `Backend protocol` cell.
+   origin has no ML-KEM, the user sees HTTP 502 or 503. The handshake fails
+   and no group is negotiated, so the hop is not `CLASSICAL`. The status is
+   `UNKNOWN`, the evidence type is `measured` (a `log:` cell with the HTTP
+   status and the alert or log text), the trap is `HANDSHAKE-FAILS` (P1), and
+   the `Evidence` cell ends with "the handshake fails, traffic does not
+   flow". Test A against the origin that does not complete shows that the
+   origin has no ML-KEM; it is not the evidence of the failure. Test the
+   origin before you advise this setting. If you cannot test the origin, and
+   you did not see the failure, the status is `UNKNOWN` with the evidence
+   type `-` and no trap. Write the setting in the `Backend protocol` cell.
 6. If you read only the configuration of the proxy, and you cannot test the
    origin, use `UNKNOWN` for the upstream hop (rule 4 of "How to use this
    file"). Name the test that decides it: the handshake log of the origin.
@@ -349,8 +358,10 @@ Write them as a note at the end of the `Evidence` cell (rule 8 of
 6. A classical origin makes the upstream hop `CLASSICAL`, also with an ML-KEM
    setting on the proxy and an HTTP 200 result (D80 to D85).
 7. An ML-KEM-only upstream setting fails against a classical origin that
-   supports TLS 1.3 (HTTP 502 or 503 in the lab). Against a TLS 1.2 origin
-   with an RSA certificate, it completes with no ML-KEM group (D85).
+   supports TLS 1.3 (HTTP 502 or 503 in the lab). A failed hop is `UNKNOWN`
+   with the trap `HANDSHAKE-FAILS`, not `CLASSICAL`. Against a TLS 1.2 origin
+   with an RSA certificate, it completes with no ML-KEM group (D85), and the
+   hop is `CLASSICAL`.
 
 ## Evidence
 

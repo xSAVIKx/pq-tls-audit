@@ -181,11 +181,18 @@ result of a DNS lookup that you did not run.
 | `EDGE-NOT-YOURS` | The tested endpoint belongs to a third party. The change: find the origin of that third party and do the audit of it. | P1 if a row of that endpoint or of its origin is `CLASSICAL` or `NO-TLS`, P3 if not |
 | `TLS12-ACCEPTED` | The endpoint accepts a TLS version older than 1.3. | P3 |
 | `CERT-CLASSICAL` | The certificate uses RSA or ECDSA. | P3 |
+| `HANDSHAKE-FAILS` | The TLS handshake of a hop fails, and the failure was measured (HTTP 502 or 503, alert 40, `no shared cipher`, error 525). The change: make the origin or the target accept a group that the client offers. Enable `X25519MLKEM768` on the origin to get `PQ`. A classical group in the list of the proxy restores traffic, and the hop is then `CLASSICAL`. | P1 |
 
 `EDGE-NOT-YOURS` is P1 only when the report has a `CLASSICAL` or `NO-TLS`
 row for the endpoint or for the hop to its origin (`report.md`, priority
 P1). If each of those rows is `PQ` or `UNKNOWN`, the trap is for information
 and the line is P3.
+
+`HANDSHAKE-FAILS` goes with the status `UNKNOWN`, the evidence type
+`measured` and the note "the handshake fails, traffic does not flow" at the end
+of the `Evidence` cell (`SKILL.md`, "A hop that fails"). A failed hop negotiated
+no group, so do not write `CLASSICAL`. A failed hop that clients use is P1,
+also when its status is `UNKNOWN`.
 
 `CERT-CLASSICAL` is for information. Public certificate authorities do not
 issue ML-DSA certificates for websites at the check date (2026-12-04), so

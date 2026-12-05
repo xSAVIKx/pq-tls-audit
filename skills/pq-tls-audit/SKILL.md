@@ -88,7 +88,7 @@ Statuses. Use these five values and no others.
 | `PQ` | TLS 1.3 with an ML-KEM group: the hybrid groups `X25519MLKEM768`, `SecP256r1MLKEM768` and `SecP384r1MLKEM1024`, or the pure group `MLKEM1024`. |
 | `CLASSICAL` | TLS with a classical group only, for example `X25519` or `secp256r1`. |
 | `NO-TLS` | The hop does not use TLS, for example an HTTP or TCP backend protocol. |
-| `UNKNOWN` | You have no test and no documentation that decides the status. |
+| `UNKNOWN` | You have no test and no documentation that decides the status. Also a hop where the TLS handshake fails (see "A hop that fails"). |
 | `N/A` | The hop does not exist, for example a pass-through load balancer has no `edge-backend` TLS hop. |
 
 Evidence types. Use these values and no others.
@@ -98,9 +98,23 @@ Evidence types. Use these values and no others.
 | `measured` | You ran a handshake and read the negotiated group. |
 | `config` | You read a setting of the resource. |
 | `docs` | The provider documentation states it. `references/evidence.md` lists the statements. |
-| `-` | The status is `UNKNOWN` or `N/A`. |
+| `-` | The status is `UNKNOWN` or `N/A`, and the hop has no failed handshake. |
 
 `measured` has priority over `config`. `config` has priority over `docs`.
+
+A hop that fails. A hop where the TLS handshake fails negotiated no group, so
+it is not `CLASSICAL`. Signs: HTTP 502 or 503 from the proxy, the TLS alert
+`handshake_failure(40)`, `no shared cipher`, `no suitable key share`, or the
+Cloudflare error 525. An example is an ML-KEM-only group list that goes to a
+classical origin. Use these values for such a hop:
+
+1. Status: `UNKNOWN`.
+2. Evidence type: `measured`, because you measured the failure. Start the
+   `Evidence` cell with a test letter, `log:` or `capture:`. Add the note "the
+   handshake fails, traffic does not flow" at the end of the cell.
+3. Trap: `HANDSHAKE-FAILS`, priority P1 (`references/openssl-tests.md`).
+4. If you did not measure the failure, and a document only predicts it, do not
+   use this rule. Use the rule of the provider file.
 
 ## Steps
 

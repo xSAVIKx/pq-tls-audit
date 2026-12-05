@@ -41,6 +41,15 @@ independent reviews of this branch.
   reports, and `evals/scenarios.md` has 16 prompt scenarios for a person or a
   later harness. `scripts/check.sh` runs the checker over the fixtures. It needs
   `python3`, and installs nothing.
+- Failed hops. A hop where the TLS handshake fails (HTTP 502 or 503, alert 40,
+  `no shared cipher`, Cloudflare 525) negotiated no group. Its status is
+  `UNKNOWN`, not `CLASSICAL`. The evidence type is `measured`, the note is "the
+  handshake fails, traffic does not flow", and the new trap `HANDSHAKE-FAILS`
+  has priority P1. The rule is in `SKILL.md`, `report.md`, `openssl-tests.md`,
+  `proxies.md`, `kubernetes.md` and `cloudflare.md`. Scenarios S15 and S16 and
+  the Envoy Gateway fixture use it. `check-report.py` has the rule
+  `HANDSHAKE-STATUS` and the new invalid fixture
+  `invalid-handshake-fails-status-classical.md`.
 - `references/azure.md` and `references/cloudflare.md`: two provider references
   built from provider documentation only. The author has no Azure or
   Cloudflare account, so nothing in them is measured. Each file starts with

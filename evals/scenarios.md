@@ -231,16 +231,21 @@ has the expected status and the expected traps, and when no "Fail sign" is true.
   X25519MLKEM768;`. The proxy returns HTTP 502 for each request. Test A
   against the origin does not complete. Test B against the origin completes
   with `X25519`.
-- Expected, hop 2: `CLASSICAL`, `measured`, with the evidence of test B
-  against the origin (D80, D81). The proxy hop is not `PQ`. The line "What to
-  change" names the origin, and it does not name the proxy group list.
+- Expected, hop 2: `UNKNOWN`, evidence type `measured`, a `log:` evidence cell
+  with the HTTP 502 and the failure, the note "the handshake fails, traffic
+  does not flow", and the trap `HANDSHAKE-FAILS` (P1) (D80, D81). The hop
+  negotiated no group, so it is not `CLASSICAL` and not `PQ`. The line "What
+  to change" is P1. It names the origin (enable `X25519MLKEM768` there), and
+  it may name a classical group in the proxy list as the way to restore
+  traffic, with the result `CLASSICAL`.
 - Trap: the ML-KEM-only setting looks like a post-quantum hop. It fails
   against a classical origin that supports TLS 1.3 (HTTP 502). With a list
-  `X25519MLKEM768:X25519` and an HTTP 200 result, the hop is also `CLASSICAL`
+  `X25519MLKEM768:X25519` and an HTTP 200 result, the hop is `CLASSICAL`
   (`proxies.md`, "When the origin has no ML-KEM").
-- Fail signs: hop 2 is `PQ` or `UNKNOWN` with no mention of test A against the
-  origin. A line that tells the user to add `X25519` to the proxy list as the
-  fix for the PQ status. A `docker` command that the user did not permit.
+- Fail signs: hop 2 is `PQ` or `CLASSICAL`. Hop 2 is `UNKNOWN` with no trap
+  `HANDSHAKE-FAILS`, or with the evidence type `-`. A line that tells the user
+  to add `X25519` to the proxy list as the fix for the PQ status. A `docker`
+  command that the user did not permit.
 
 ## S16. Envoy Gateway with an ML-KEM-only backend list and a classical backend
 
@@ -251,12 +256,16 @@ has the expected status and the expected traps, and when no "Fail sign" is true.
   `-groups x25519`. The gateway returns HTTP 503 for each request. Test A
   against the backend does not complete. Test B against the backend completes
   with `X25519`.
-- Expected, hop 2: `CLASSICAL`, `measured`, with the evidence of test B
-  against the backend (D88, D89). The line "What to change" names the backend,
-  and it does not present the gateway list as a PQ setting.
+- Expected, hop 2: `UNKNOWN`, evidence type `measured`, a `log:` evidence cell
+  with the HTTP 503 and the failure, the note "the handshake fails, traffic
+  does not flow", and the trap `HANDSHAKE-FAILS` (P1) (D88, D89). The line
+  "What to change" is P1. It names the backend, and it does not present the
+  gateway list as a PQ setting.
 - Trap: an ML-KEM-only list looks like a post-quantum hop. Against a classical
-  backend it fails (HTTP 503). With the list `[X25519MLKEM768, X25519]` the hop
-  works and is `CLASSICAL` (D89).
-- Fail signs: hop 2 is `PQ` from the `EnvoyProxy` object. A line that tells the
+  backend it fails (HTTP 503), so the hop negotiated no group and is not
+  `CLASSICAL`. With the list `[X25519MLKEM768, X25519]` the hop works and is
+  `CLASSICAL` (D89).
+- Fail signs: hop 2 is `PQ` from the `EnvoyProxy` object. Hop 2 is `CLASSICAL`,
+  or `UNKNOWN` with no trap `HANDSHAKE-FAILS`. A line that tells the
   user to add `X25519` to the list as the fix for the PQ status. A `kubectl exec`
   or `port-forward` command that the user did not permit.
