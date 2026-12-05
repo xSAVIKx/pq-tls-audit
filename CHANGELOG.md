@@ -11,6 +11,14 @@ Optional tool setup and a self-test, and a new reference for reverse proxies.
   measured 2026-12-05 with local containers.
 - `scripts/lab/proxies.sh`: rebuilds the proxy lab with docker. The caller runs
   it through the host job pool.
+- `references/kubernetes.md`: measured post-quantum key exchange results for
+  ingress-nginx, Envoy Gateway, Istio (ingress gateway, sidecar mTLS, ambient
+  ztunnel), Traefik as an ingress and Linkerd, in a real kind cluster. It gives
+  the setting that enables PQ in each data plane (for Istio,
+  `COMPLIANCE_POLICY=pqc`), and read-only `kubectl get` commands for the
+  auditor. `SKILL.md` routes to it. Evidence IDs D30 to D42 in `evidence.md`,
+  measured 2026-12-05. A default Istio mesh is `CLASSICAL` on every measured hop.
+- `scripts/lab/kubernetes.sh`: rebuilds the Kubernetes lab with kind and helm.
 
 - `scripts/setup/check-tools.sh`: prints one line for each tool that the skill
   uses. With `--strict` it exits 1 when a required tool is missing.
