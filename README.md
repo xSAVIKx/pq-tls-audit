@@ -72,6 +72,25 @@ LibreSSL and is not sufficient. `docker` is optional: with your permission,
 the agent starts a local container with no network to read the OpenSSL
 version and configuration of an image.
 
+**Optional: set up tools.** The scripts in `scripts/setup/` help you to get the
+tools. They are optional. The skill does not need them.
+
+```sh
+scripts/setup/check-tools.sh               # one line for each tool: found or MISSING
+scripts/setup/install-tools.sh --dry-run   # print the plan, change nothing
+scripts/setup/install-tools.sh             # run the plan
+scripts/selftest.sh                        # check the OpenSSL tests and their parsing
+```
+
+`install-tools.sh` knows apt, apk, dnf and Homebrew. If you are not root, it
+prints the commands and stops. Add `--yes` to run them with `sudo`. It never
+replaces the OpenSSL of the system. If the OS package is older than 3.5, for
+example on Debian 12, it builds a local container image with OpenSSL 3.5 and
+prints a shell function that uses it. It installs `gcloud` and `aws` only with
+`--with-cloud-cli`, and only where an automatic way exists. Otherwise it prints
+the official install guides. `selftest.sh` uses a local `openssl s_server` and
+a few public hosts. Use `--offline` to skip the public hosts.
+
 **Allowlist.** If your agent has a permission allowlist, permit shell commands
 that start with these program names. For Claude Code:
 
@@ -173,6 +192,10 @@ a non-interactive run.
 ## Files
 
 ```text
+scripts/
+  check.sh                      checks of this repository
+  selftest.sh                   self-test of the OpenSSL tests
+  setup/                        optional: check-tools.sh, install-tools.sh, lib.sh
 skills/pq-tls-audit/
   SKILL.md                      rules, terms, steps, table of reference files
   references/

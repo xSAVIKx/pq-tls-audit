@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+Optional tool setup and a self-test. The skill files do not change.
+
+- `scripts/setup/check-tools.sh`: prints one line for each tool that the skill
+  uses. With `--strict` it exits 1 when a required tool is missing.
+- `scripts/setup/install-tools.sh`: installs missing tools with apt, apk, dnf or
+  Homebrew. It prints the plan first and has `--dry-run`. It uses `sudo` only
+  with `--yes`. It does not replace the system OpenSSL. It offers a container
+  fallback when the OS package is older than 3.5. It installs `gcloud` and
+  `aws` only with `--with-cloud-cli`.
+- `scripts/selftest.sh`: checks the parsing rules of `openssl-tests.md`, a local
+  `openssl s_server` with and without ML-KEM, and public endpoints.
+- `scripts/check.sh`: runs `sh -n` and `shellcheck` on the scripts.
+
 ## 1.4.1 - 2026-12-04
 
 Corrections after two full runs of 1.4.0, one on GCP and one on AWS.
