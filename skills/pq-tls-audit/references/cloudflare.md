@@ -43,13 +43,17 @@ they can print the header with the token.
    `--variable %CLOUDFLARE_API_TOKEN --expand-header "Authorization: Bearer {{CLOUDFLARE_API_TOKEN}}"`.
    `curl` then reads the token from the environment, and the token is not in
    the argument list of the process. This form needs `curl` 8.3.0 or later
-   (`curl --version`). With an older `curl`, use
-   `-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN"` and tell the user that
-   other users of the host can see the token in the process list while the
-   command runs.
+   (`curl --version`). With an older `curl`, the form
+   `-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN"` puts the token in the
+   argument list, and other users of the host can see it in the process list
+   while the command runs. Tell the user this and ask for permission before
+   you use that form. Without permission, or in a run with no questions,
+   write the API commands in "Not checked".
 4. `-m 30` stops a call after 30 seconds. If `rows` is empty and `errors` is
    not, write the error code in "Not checked". If `pages` is more than 1, run
-   the command again with `&page=2` and so on.
+   the command again for page 2 and so on. Add `&page=2` to a URL that has a
+   `?`. Add `?page=2` to a URL that has no `?`. Keep the URL in double
+   quotes: a `&` outside quotes starts a second shell command.
 
 ### Zones, DNS and edge settings
 
@@ -108,7 +112,7 @@ Cloudflare Load Balancing not read" in "Not checked".
    no API call that returns its transport. Ask the user for the setting
    `--protocol` or `TUNNEL_TRANSPORT_PROTOCOL`, and for `--post-quantum` or
    `TUNNEL_POST_QUANTUM` (D68).
-4. `curl -sS -m 30 https://api.cloudflare.com/client/v4/zones/ZONE_ID/spectrum/apps H`,
+4. `curl -sS -m 30 "https://api.cloudflare.com/client/v4/zones/ZONE_ID/spectrum/apps" H`,
    piped into
    `jq '{pages:.result_info.total_pages, errors, rows:[.result[]? | {id,hostname:.dns.name,protocol,traffic_type,tls,origin_direct,origin_dns:.origin_dns.name}]}'`.
    Read `tls`. Its values are `off`, `flexible`, `full` and `strict`, and the
@@ -200,14 +204,19 @@ of Cloudflare (rule 5).
    `SecP384r1MLKEM1024` or `MLKEM1024` gets a classical key agreement.
 7. If a compliance requirement `["pqh"]` is set, Cloudflare advertises hybrid
    groups only, for TLS 1.3 connections. A destination that does not support
-   a hybrid group gets the error 525 (D65). A working connection is `PQ`,
-   evidence type `docs`, evidence `D65`. An origin that fails with 525 is not
+   a hybrid group gets the error 525 (D65). The requirement applies to TLS 1.3
+   connections only (D65). A working connection to an origin that completes
+   test A of `openssl-tests.md` is `PQ`, evidence type `docs`, evidence
+   `D65`. If the origin negotiates TLS 1.2 only, or you did not test the
+   origin, a working connection does not prove a hybrid group: the status is
+   `UNKNOWN` from docs, evidence `D65`, and the Logpush field
+   `OriginTLSKeyExchangeGroup` decides (D70). An origin that fails with 525 is not
    a handshake result. Write the status `UNKNOWN` from docs, evidence `D65`,
    and add the trap `CF-COMPLIANCE-525`. If you or the user saw the 525 (a
    log, a Logpush record or a response), the failure is measured. Then write
    the status `UNKNOWN`, the evidence type `measured`, a `log:` evidence cell
    that ends with "the handshake fails, traffic does not flow", and the traps
-   `CF-COMPLIANCE-525, HANDSHAKE-FAILS` (`SKILL.md`, "A hop that fails"). A requirement `["fips"]` makes
+   `CF-COMPLIANCE-525, HANDSHAKE-FAILS` (`openssl-tests.md`, "A hop that fails"). A requirement `["fips"]` makes
    Cloudflare advertise only FIPS-approved curves (D73). The pages that were
    read do not say if `X25519MLKEM768` is one of them. The status of a
    `["fips"]` zone is `UNKNOWN` from docs, evidence `D65, D73`.

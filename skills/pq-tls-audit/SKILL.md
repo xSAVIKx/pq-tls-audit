@@ -67,7 +67,8 @@ request in the same conversation.
     forms of `references/windows.md` are permitted.
 11. Read the files of this skill with your file read tool, not with `grep`
     or `cat`. If you got this file from a URL, use your URL read tool. Do not print environment variables with `echo`, `env` or
-    `printenv`.
+    `printenv`. If the user names an AWS profile, add `--profile NAME` to
+    each `aws` command.
 12. If the session refuses a command, do not try to go around the refusal.
     Write the refused command in "Not checked". If you cannot do the audit
     without it, stop and tell the user which program to permit.
@@ -156,7 +157,7 @@ from a URL, get each reference file from the same base URL.
 | `references/cloudflare.md` | The user names Cloudflare: the proxy, the origin connection, Workers, Tunnel or Spectrum. UNVERIFIED, docs only. | none; the user names it, or the hostname resolves to Cloudflare |
 | `references/egress.md` | A Cloud Run service or job exists, a Lambda function exists, or the user names a workload that calls an HTTPS endpoint | The commands of the two lines for Cloud Run and Lambda |
 | `references/proxies.md` | The user runs nginx, HAProxy, Caddy, Envoy or Traefik on a VM, in Kubernetes or as an origin. Also when a proxy sends to an origin that may have no ML-KEM ("When the origin has no ML-KEM") | none; the user names the proxy |
-| `references/kubernetes.md` | The user runs a Kubernetes ingress controller or a service mesh: ingress-nginx, Envoy Gateway, Istio (gateway, sidecar, ambient), Traefik as ingress, or Linkerd | none; the user names the data plane, or `kubectl get pods -A` shows it (with the permission of the user) |
+| `references/kubernetes.md` | The user runs a Kubernetes ingress controller or a service mesh: ingress-nginx, Envoy Gateway, Istio (gateway, sidecar, ambient), Traefik as ingress, or Linkerd | none; the user names the data plane. With the permission of the user, `kubectl get pods -A -o json` with a pipe into `jq -r '[.items[].spec.containers[].image] \| unique \| .[]'` shows the images. Without the pipe, the output contains the environment variables of the containers. |
 | `references/evidence.md` | A rule gives an evidence ID such as `D4`, and you want the statement or its source | none |
 | `references/windows.md` | The shell of the agent runs on Windows: PowerShell, `cmd.exe` or Git Bash. Read it before step 2. WSL is a Linux system and does not need it. | none; `$PSVersionTable.PSVersion` gives a version in PowerShell (`$IsWindows` is `True` in PowerShell 7 and does not exist in Windows PowerShell 5.1), or `uname -s` starts with `MINGW` or `MSYS` in Git Bash |
 | `references/report.md` | Before you write the report | none |

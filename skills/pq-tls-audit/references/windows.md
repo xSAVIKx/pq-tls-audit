@@ -27,6 +27,13 @@ Windows PowerShell 5.1. In `cmd.exe`, `echo %COMSPEC%` prints the path of
 `cmd.exe`. In Git Bash, `uname -s` starts with `MINGW` or `MSYS`. WSL is a
 Linux system, and `uname -s` prints `Linux` there.
 
+The forms below were measured with PowerShell 7.6.10 (D99). Use PowerShell
+7.3 or later. The Microsoft documentation says that earlier versions pass
+arguments to a native program in a different way (the `Legacy` mode of
+`$PSNativeCommandArgumentPassing`). In that mode, a `jq` filter in single
+quotes loses its double quotes. If `$PSVersionTable.PSVersion` is lower than
+7.3, tell the user to update PowerShell, or use Git Bash or WSL.
+
 Do not use `timeout.exe` of Windows. It waits for a number of seconds. It is
 not the `timeout` of GNU coreutils, and it does not limit a command.
 
@@ -76,7 +83,7 @@ not use `Wait-Job -Timeout 30 | Receive-Job` alone: after the time limit, the
 Test B in PowerShell 7 is one command:
 
 ```powershell
-Start-ThreadJob { $null | openssl s_client -connect HOST:443 -servername HOST -tls1_3 -groups X25519MLKEM768:SecP256r1MLKEM768:SecP384r1MLKEM1024:MLKEM1024:X25519:secp256r1:secp384r1 2>&1 } | ForEach-Object { (Wait-Job $_ -Timeout 30), (Stop-Job $_ -PassThru) | Select-Object -Last 1 | Receive-Job -Wait -AutoRemoveJob } | Select-String -Raw -Pattern 'Negotiated TLS1.3 group','Peer Temp Key','Cipher is','Protocol','alert','closed'
+Start-ThreadJob { $null | openssl s_client -connect HOST:443 -servername HOST -tls1_3 -groups X25519MLKEM768:SecP256r1MLKEM768:SecP384r1MLKEM1024:MLKEM1024:X25519:secp256r1:secp384r1 2>&1 } | ForEach-Object { (Wait-Job $_ -Timeout 30), (Stop-Job $_ -PassThru) | Select-Object -Last 1 | Receive-Job -Wait -AutoRemoveJob } | Select-String -Raw -Pattern 'Negotiated TLS1.3 group','Peer Temp Key','Cipher is','Protocol','alert','closed','error','errno'
 ```
 
 Test D in PowerShell 7 is one command:

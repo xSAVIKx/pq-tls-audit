@@ -6,6 +6,13 @@ the AWS account and its Regions, and they select the mode.
 
 ## Find the cloud scope
 
+If the user names the sources of the audit, and GCP is not one of them, do
+not run the commands of steps 1 and 2. If AWS is not one of them, do not run
+the commands of steps 3 to 5. Examples: an audit of one Kubernetes cluster,
+of a proxy configuration file, of Azure or of Cloudflare. A cloud account
+that the shell can reach is not in scope for that reason only. Name the
+provider in "Not checked".
+
 1. Run `gcloud auth list --quiet` and `gcloud config list --quiet`. If both
    work, GCP is in scope for the active project. Ask the user if other projects
    are in scope.

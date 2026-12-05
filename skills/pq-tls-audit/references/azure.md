@@ -101,7 +101,7 @@ write "TLS settings not read".
 ### App Service
 
 1. `az webapp list --query "[].{name:name,rg:resourceGroup,kind:kind,hostNames:hostNames,httpsOnly:httpsOnly}"`
-2. `az webapp config show --name NAME --resource-group RG --query "{minTlsVersion:minTlsVersion,minTlsCipherSuite:minTlsCipherSuite}"`
+2. `az webapp config show --name NAME --resource-group RG --query "{minTlsVersion:minTlsVersion,minTlsCipherSuite:minTlsCipherSuite,linuxFxVersion:linuxFxVersion,windowsFxVersion:windowsFxVersion}"`
 3. `az functionapp list --query "[].{name:name,rg:resourceGroup,kind:kind,hostNames:hostNames,httpsOnly:httpsOnly}"`
 
 Command 3 lists the function apps (D75). The page of `az webapp list` does
@@ -110,7 +110,7 @@ row for it.
 
 ### Container Apps
 
-1. `az containerapp list --query "[].{name:name,rg:resourceGroup}"`
+1. `az containerapp list --query "[].{name:name,rg:resourceGroup,images:properties.template.containers[].image}"`
 2. `az containerapp ingress show --name NAME --resource-group RG`
 
 ### Load Balancer
@@ -270,7 +270,11 @@ end.
    workload decide the groups.
 2. The Azure documentation that was read gives no library version for App
    Service, Container Apps or Functions. Read the image or the runtime and
-   use `egress.md`.
+   use `egress.md`. The runtime of an app is `linuxFxVersion` or
+   `windowsFxVersion` of `az webapp config show`. The image of a container
+   app is `images` of `az containerapp list`. Use the `--query` texts as
+   they are: the full output of the two commands can contain environment
+   variables.
 3. For a Windows workload, the Schannel provider supports `x25519_mlkem768`,
    `secp256r1_mlkem768` and `secp384r1_mlkem1024` for TLS 1.3. It does not
    enable them by default. An administrator enables them with a group policy

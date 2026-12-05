@@ -242,8 +242,8 @@ proxy sent a second ClientHello.
 each of the 36 cases, no connection used an ML-KEM group. Each case with HTTP
 status 200 is a `CLASSICAL` hop. The 200 status and the absence of an error do
 not show a post-quantum exchange. Each case with HTTP 502 or 503 and alert 40
-is a failed hop: the status is `UNKNOWN` (rule 5 below, `SKILL.md`, "A hop
-that fails").
+is a failed hop: the status is `UNKNOWN` (rule 5 below, `openssl-tests.md`,
+"A hop that fails").
 
 What the trace shows:
 

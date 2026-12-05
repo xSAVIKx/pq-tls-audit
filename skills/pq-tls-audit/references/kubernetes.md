@@ -285,7 +285,7 @@ where they are used.
    `CLASSICAL` either. The status is `UNKNOWN`, the evidence type is
    `measured` (a `log:` cell), the trap is `HANDSHAKE-FAILS` (P1), and the
    `Evidence` cell ends with "the handshake fails, traffic does not flow"
-   (`SKILL.md`, "A hop that fails").
+   (`openssl-tests.md`, "A hop that fails").
 3. A TLS 1.2 origin with an ECDSA P-256 certificate failed with both lists
    (`no shared cipher`). The cause is the certificate curve. See the next part
    (D94).
@@ -430,10 +430,13 @@ checked".
    lines of a snippet stay out of the output.
 3. Envoy Gateway: `kubectl get clienttrafficpolicies.gateway.envoyproxy.io -A -o yaml`,
    `kubectl get backendtlspolicies.gateway.networking.k8s.io -A -o yaml`,
-   `kubectl get envoyproxies.gateway.envoyproxy.io -A -o yaml`,
    `kubectl get backends.gateway.envoyproxy.io -A -o yaml` and
    `kubectl get gatewayclasses.gateway.networking.k8s.io -o yaml` (for the
    `parametersRef`). Look for `ecdhCurves`, `minVersion`, `maxVersion`. Then
+   `kubectl get envoyproxies.gateway.envoyproxy.io -A -o json`, piped into
+   `jq '[.items[] | {namespace:.metadata.namespace,name:.metadata.name,backendTLS:.spec.backendTLS}]'`.
+   Do not run it without the pipe: an `EnvoyProxy` can hold the environment
+   variables of the proxy container and a bootstrap configuration. Then
    `kubectl get gateways.gateway.networking.k8s.io -A -o json`, piped into
    `jq '[.items[] | {namespace:.metadata.namespace,name:.metadata.name,class:.spec.gatewayClassName,parametersRef:.spec.infrastructure.parametersRef,listeners:[.spec.listeners[]? | {name,port,protocol,mode:.tls.mode}]}]'`,
    and `kubectl get httproutes.gateway.networking.k8s.io -A -o json`, piped
@@ -518,6 +521,6 @@ apply.
 
 ## Evidence
 
-This file uses D30 to D42, D76, D77, D86 to D97, D101 and D102 of `evidence.md`. It also names D27
+This file uses D30 to D42, D76, D77, D80 to D97, D101 and D102 of `evidence.md`. It also names D27
 and D28, the results for Traefik and Envoy outside a cluster. `proxies.md`
 has those results.
