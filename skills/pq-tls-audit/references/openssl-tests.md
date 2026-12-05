@@ -1,8 +1,8 @@
 # OpenSSL tests
 
 Read this file in each mode. It gives the OpenSSL check, the tests for one
-endpoint, the rules to read the output, and the traps that come from the
-tests.
+endpoint, the rules to read the output, the rule for a hop that fails, and
+the traps that come from the tests.
 
 ## Check OpenSSL
 
@@ -174,6 +174,22 @@ address, and the addresses can have different TLS settings. Write a line
 about this in "Not checked" only as `report.md` says: as a limit, not as a
 result of a DNS lookup that you did not run.
 
+## A hop that fails
+
+A hop where the TLS handshake fails negotiated no group, so
+it is not `CLASSICAL`. Signs: HTTP 502 or 503 from the proxy, the TLS alert
+`handshake_failure(40)`, `no shared cipher`, `no suitable key share`, or the
+Cloudflare error 525. An example is an ML-KEM-only group list that goes to a
+classical origin. Use these values for such a hop:
+
+1. Status: `UNKNOWN`.
+2. Evidence type: `measured`, because you measured the failure. Start the
+   `Evidence` cell with a test letter, `log:` or `capture:`. Add the note "the
+   handshake fails, traffic does not flow" at the end of the cell.
+3. Trap: `HANDSHAKE-FAILS`, priority P1 ("Traps from the tests").
+4. If you did not measure the failure, and a document only predicts it, do not
+   use this rule. Use the rule of the provider file.
+
 ## Traps from the tests
 
 | Trap ID | Condition | Priority |
@@ -190,7 +206,7 @@ and the line is P3.
 
 `HANDSHAKE-FAILS` goes with the status `UNKNOWN`, the evidence type
 `measured` and the note "the handshake fails, traffic does not flow" at the end
-of the `Evidence` cell (`SKILL.md`, "A hop that fails"). A failed hop negotiated
+of the `Evidence` cell ("A hop that fails"). A failed hop negotiated
 no group, so do not write `CLASSICAL`. A failed hop that clients use is P1,
 also when its status is `UNKNOWN`.
 

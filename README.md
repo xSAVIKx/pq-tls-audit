@@ -395,7 +395,8 @@ evals/
 skills/pq-tls-audit/
   SKILL.md                      rules, terms, steps, table of reference files
   references/
-    openssl-tests.md            OpenSSL check, tests A to D, how to read the output
+    openssl-tests.md            OpenSSL check, tests A to D, how to read the output, a hop that fails
+    scope.md                    scope commands for GCP and AWS, the list of modes
     gcp.md                      GCP load balancers: inventory and hop rules
     gcp-cloud-run.md            GCP Cloud Run
     gcp-cloud-cdn.md            GCP Cloud CDN
@@ -411,10 +412,11 @@ skills/pq-tls-audit/
     evidence.md                 dated provider statements and measurements
     report.md                   the report format
     windows.md                  the shell to use on Windows, PowerShell 7 forms of the tests
+    provider-files.md           the parts that each provider file has
 ```
 
 To add a provider, add one file in `references/` with the parts that
-`SKILL.md` lists under "Provider files", and add one line to the table in
+`references/provider-files.md` lists, and add one line to the table in
 `SKILL.md`. Run `scripts/check.sh` after a change.
 
 ## License

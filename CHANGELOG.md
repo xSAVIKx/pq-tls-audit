@@ -41,6 +41,14 @@ independent reviews of this branch.
   reports, and `evals/scenarios.md` has 16 prompt scenarios for a person or a
   later harness. `scripts/check.sh` runs the checker over the fixtures. It needs
   `python3`, and installs nothing.
+- `SKILL.md` is shorter: 164 lines, down from 199. No rule changes. Three
+  parts move to reference files that `SKILL.md` routes to. New
+  `references/scope.md` has the scope commands for GCP and AWS, the AWS profile
+  rule and the list of modes. The agent reads it when the user did not limit
+  the audit to hostnames. New `references/provider-files.md` has the parts of
+  a provider file. `references/openssl-tests.md` has the signs and the values
+  of "A hop that fails", and `SKILL.md` keeps the status, the evidence type and
+  the trap of that rule.
 - Failed hops. A hop where the TLS handshake fails (HTTP 502 or 503, alert 40,
   `no shared cipher`, Cloudflare 525) negotiated no group. Its status is
   `UNKNOWN`, not `CLASSICAL`. The evidence type is `measured`, the note is "the

@@ -64,9 +64,7 @@ request in the same conversation.
     forms of `references/windows.md` are permitted.
 11. Read the files of this skill with your file read tool, not with `grep`
     or `cat`. Do not print environment variables with `echo`, `env` or
-    `printenv`. If the user names an AWS profile, add `--profile NAME` to
-    each `aws` command. `aws configure list` shows the active profile and
-    Region.
+    `printenv`.
 12. If the session refuses a command, do not try to go around the refusal.
     Write the refused command in "Not checked". If you cannot do the audit
     without it, stop and tell the user which program to permit.
@@ -103,18 +101,9 @@ Evidence types. Use these values and no others.
 `measured` has priority over `config`. `config` has priority over `docs`.
 
 A hop that fails. A hop where the TLS handshake fails negotiated no group, so
-it is not `CLASSICAL`. Signs: HTTP 502 or 503 from the proxy, the TLS alert
-`handshake_failure(40)`, `no shared cipher`, `no suitable key share`, or the
-Cloudflare error 525. An example is an ML-KEM-only group list that goes to a
-classical origin. Use these values for such a hop:
-
-1. Status: `UNKNOWN`.
-2. Evidence type: `measured`, because you measured the failure. Start the
-   `Evidence` cell with a test letter, `log:` or `capture:`. Add the note "the
-   handshake fails, traffic does not flow" at the end of the cell.
-3. Trap: `HANDSHAKE-FAILS`, priority P1 (`references/openssl-tests.md`).
-4. If you did not measure the failure, and a document only predicts it, do not
-   use this rule. Use the rule of the provider file.
+it is not `CLASSICAL`. The status is `UNKNOWN`, the evidence type is `measured`
+and the trap is `HANDSHAKE-FAILS`, priority P1. `references/openssl-tests.md`,
+"A hop that fails", gives the signs and the values. Read it before you use them.
 
 ## Steps
 
@@ -137,24 +126,11 @@ classical origin. Use these values for such a hop:
 1. Ask the user for the public hostnames to test, if the user did not give
    them. If the scope says "do not ask questions", do not ask. Test the
    endpoints that you find in the inventory.
-2. Run `gcloud auth list --quiet` and `gcloud config list --quiet`. If both
-   work, GCP is in scope for the active project. Ask the user if other projects
-   are in scope.
-3. Add `--project=PROJECT_ID` to each `gcloud` command of the GCP reference
-   files. Do those files one time for each project in scope.
-4. Run `aws sts get-caller-identity`. If it works, AWS is in scope for that
-   account.
-5. For AWS, run `aws ec2 describe-regions --query 'Regions[].RegionName' --output text`.
-   Scan each Region in the result. If the command fails, scan the configured
-   Region only and write that in the report.
-6. Select the mode:
-   - `hostnames-only`: no cloud access. Do `references/openssl-tests.md` only.
-   - `gcp`, `aws`, `azure`, `cloudflare`, `kubernetes`, `proxies`: do the
-     file of each source in scope. Join the names with `+`, for example
-     `gcp+aws`. `references/report.md` gives the order.
-   - `references/azure.md` and `references/cloudflare.md` are docs only.
-     Nothing in them is measured. Write that in the report.
-7. If a provider is not in scope, do not write rows for it. Name it in the
+2. If the user limits the audit to hostnames, the mode is `hostnames-only`:
+   no cloud access. Do `references/openssl-tests.md` only.
+3. If not, read `references/scope.md` and do its steps. They find the GCP
+   projects, the AWS account and its Regions, and they select the mode.
+4. If a provider is not in scope, do not write rows for it. Name it in the
    "Not checked" part of the report.
 
 ## Which file to read
@@ -165,6 +141,7 @@ from a URL, get each reference file from the same base URL.
 | File | Read it when | Detection command |
 | --- | --- | --- |
 | `references/openssl-tests.md` | Always | none |
+| `references/scope.md` | The user did not limit the audit to hostnames. Read it in step 1, before the provider files. It has the scope commands for GCP and AWS, the AWS profile rule and the list of modes. | none |
 | `references/gcp.md` | GCP is in scope. It has the rules for the global, regional, internal and classic Application Load Balancers, the proxy Network Load Balancers, backend buckets and GKE Gateway. | `gcloud auth list --quiet` |
 | `references/gcp-cloud-run.md` | GCP is in scope and a Cloud Run service or job exists | `gcloud run services list` and `gcloud run jobs list`, with `--project=PROJECT_ID --format=json --quiet` and a pipe into `jq length`. A result of `0` means "no resources of that type". Without the pipe, the output contains the environment variables of the containers. |
 | `references/gcp-cloud-cdn.md` | GCP is in scope and a backend service has `enableCDN: true` or a backend bucket has `enableCdn: true` | `gcloud compute backend-services list` and `gcloud compute backend-buckets list`, with `--project=PROJECT_ID --format=json --quiet` |
@@ -180,20 +157,8 @@ from a URL, get each reference file from the same base URL.
 | `references/evidence.md` | A rule gives an evidence ID such as `D4`, and you want the statement or its source | none |
 | `references/windows.md` | The shell of the agent runs on Windows: PowerShell, `cmd.exe` or Git Bash. Read it before step 2. WSL is a Linux system and does not need it. | none; `$PSVersionTable.PSVersion` gives a version in PowerShell (`$IsWindows` is `True` in PowerShell 7 and does not exist in Windows PowerShell 5.1), or `uname -s` starts with `MINGW` or `MSYS` in Git Bash |
 | `references/report.md` | Before you write the report | none |
+| `references/provider-files.md` | You add a provider to this skill, or you must find a part of a provider file. It lists the parts that each provider file has. An audit does not need it. | none |
 
 A detection command that returns an empty list means "no resources of that
 type". Do not read that file. If the command failed, write the resource type
 in "Not checked".
-
-## Provider files
-
-Each provider file has the same parts, in this order:
-
-1. "Load when": the condition from the table above.
-2. "Inventory": the read-only commands.
-3. Rules for the `client-edge` hop and for the `edge-backend` hop, and for
-   the `service-service` hop if the file has them.
-4. "Traps": the trap IDs of that provider, with their priority.
-5. "Evidence": the statement IDs of `references/evidence.md` that the rules use.
-
-A new provider is one new file with these parts and one new line in the table.
