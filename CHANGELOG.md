@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Planned as version 1.1.0.
+
 Optional tool setup and a self-test, an eval kit, and new references: reverse
 proxies, Kubernetes, more GCP load balancer types, and Azure and Cloudflare
 from documentation only. The last list item gives the fixes after an
@@ -194,7 +196,16 @@ independent review of this branch.
     before they start, and `kubernetes.sh --rmi` removes only kind node
     images.
 
-## 1.4.2 - 2026-12-05
+## 1.0.0 - 2026-12-05
+
+The first public release. Its content is the same as internal version 1.4.2.
+
+## Internal versions before 1.0.0
+
+The versions below were internal. They were not published. They are kept to
+show how the skill changed.
+
+### Internal 1.4.2 - 2026-12-05
 
 Corrections after an independent review of 1.4.1. The statements D6, D18 and
 D21 were checked again on 2026-12-05. The new commands and filters were
@@ -236,7 +247,7 @@ tested on sample data only, not on a cloud account.
 - `scripts/check.sh`: checks the `Version:` line of `SKILL.md`, the version
   line of `report.md` and the heading of `CHANGELOG.md`.
 
-## 1.4.1 - 2026-12-04
+### Internal 1.4.1 - 2026-12-04
 
 Corrections after two full runs of 1.4.0, one on GCP and one on AWS.
 
@@ -258,7 +269,7 @@ Corrections after two full runs of 1.4.0, one on GCP and one on AWS.
   with no distribution.
 - The path of the image of a Cloud Run job.
 
-## 1.4.0 - 2026-12-04
+### Internal 1.4.0 - 2026-12-04
 
 New services, from measurements of 2026-12-04.
 
@@ -283,7 +294,7 @@ New services, from measurements of 2026-12-04.
 - Lambda function URLs are no longer in the list of things that the skill
   does not cover.
 
-## 1.3.0 - 2026-12-04
+### Internal 1.3.0 - 2026-12-04
 
 First release as an agent skill.
 

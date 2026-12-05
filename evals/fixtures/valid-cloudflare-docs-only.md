@@ -1,6 +1,6 @@
 # Post-quantum TLS audit report
 
-- Skill version: 1.4.2
+- Skill version: 1.0.0
 - Date (UTC): 2026-12-05
 - Mode: hostnames-only
 - Scope: hostname www.example.com
