@@ -293,6 +293,14 @@ for c in d["configs"]:
   probe "$1" 19443 "$SNI" "$2"
   pf_stop "$PF_PID"
 }
+# eg_class_free: remove the finalizers of the GatewayClass "eg". When the controller is gone, a deleted class stays
+# in the state Terminating. The next install then ignores the parametersRef of the class (no ecdhCurves list).
+eg_class_free() {
+  kubectl get gatewayclass eg >/dev/null 2>&1 || return 0
+  kubectl delete gatewayclass eg --wait=false >/dev/null 2>&1
+  kubectl patch gatewayclass eg --type=merge -p '{"metadata":{"finalizers":null}}' >/dev/null 2>&1
+  kubectl wait --for=delete gatewayclass/eg --timeout=60s >/dev/null 2>&1
+}
 do_envoy_gateway() {
   log "== envoy-gateway chart $V_ENVOY_GATEWAY"
   helm_install eg oci://docker.io/envoyproxy/gateway-helm envoy-gateway-system --version "$V_ENVOY_GATEWAY"
@@ -347,6 +355,7 @@ EOF
   kubectl delete gatewayclass eg --timeout=60s >/dev/null 2>&1
   kubectl -n envoy-gateway-system delete envoyproxy ep --ignore-not-found >/dev/null 2>&1
   helm uninstall eg -n envoy-gateway-system >/dev/null
+  eg_class_free
 }
 
 # ====================================================================
@@ -627,6 +636,7 @@ EOF2
 }
 do_eg_more() {
   log "== eg-more: envoy-gateway chart $V_ENVOY_GATEWAY with the Backend API on"
+  eg_class_free
   helm_install eg oci://docker.io/envoyproxy/gateway-helm envoy-gateway-system --version "$V_ENVOY_GATEWAY" \
     --set config.envoyGateway.extensionApis.enableBackend=true
   kubectl -n lab create configmap pqlab-ca --from-file=ca.crt="$W/cert.pem" >/dev/null 2>&1
@@ -673,6 +683,7 @@ do_eg_more() {
   kubectl delete gatewayclass eg --timeout=60s >/dev/null 2>&1
   kubectl -n envoy-gateway-system delete envoyproxy ep --ignore-not-found >/dev/null 2>&1
   helm uninstall eg -n envoy-gateway-system >/dev/null
+  eg_class_free
 }
 ingress_p256_yaml() { # CLASS NAME EXTRA_ANNOTATIONS: Ingress with the host pqlab to origin-p256
   cat <<EOF2
