@@ -78,7 +78,32 @@ Covered entry points:
 **Use credentials that can only read.** The rules tell the agent to use
 read-only commands, but a rule in a text file is not an access control. Give
 the agent `roles/compute.viewer` and `roles/run.viewer` on GCP, and the
-`ReadOnlyAccess` policy on AWS.
+`ReadOnlyAccess` policy on AWS. This is the simple option. For a smaller set of
+rights, see "Least-privilege access" below.
+
+**Least-privilege access.** The two files in `docs/permissions/` give only the
+rights that the skill commands need.
+
+- `docs/permissions/gcp-custom-role.yaml` is the input of `gcloud iam roles
+  create ROLE_ID --project=PROJECT_ID --file=docs/permissions/gcp-custom-role.yaml`.
+  It has `list` permissions of Compute Engine load balancer resources, and
+  `run.services.list`, `run.services.get` and `run.jobs.list`. A run of the
+  skill with a service account that had only this role gave no permission
+  error (tested on one small project with a global Application Load Balancer
+  and a Cloud Run service; other load balancer types were not tested).
+- `docs/permissions/aws-iam-policy.json` has `Describe`, `List` and `Get`
+  actions only. It has no `s3:GetObject`, no `secretsmanager:*`, no
+  `ssm:GetParameter*`, no `lambda:GetFunction` and no
+  `lambda:GetFunctionConfiguration`. **Not tested.** The AWS login was not
+  valid at the time of writing, so no one ran this policy against AWS. Test it
+  before you rely on it.
+
+These rights still let the agent read some secrets. `lambda:ListFunctions`
+returns the environment variables of each function, `cloudfront:ListDistributions`
+returns the custom origin headers, and `run.services.list` returns the
+environment variables of each service. The `--query` and `jq` filters of the
+skill leave them out, but a filter is not an access control. `ReadOnlyAccess`
+and `roles/viewer` stay valid and simpler choices.
 
 **The report contains identifiers.** It prints account IDs, project IDs,
 resource names and hostnames. Remove them before you share the report.

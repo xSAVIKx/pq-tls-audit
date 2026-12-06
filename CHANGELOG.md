@@ -9,6 +9,11 @@ proxies, Kubernetes, more GCP load balancer types, and Azure and Cloudflare
 from documentation only. The last two list items give the fixes after two
 independent reviews of this branch.
 
+- Least-privilege access. `docs/permissions/gcp-custom-role.yaml` (tested on one
+  GCP project) and `docs/permissions/aws-iam-policy.json` (not tested) list the
+  rights that the skill commands need. The README keeps `ReadOnlyAccess` and
+  `roles/viewer` as the simple option.
+
 - Report format. `references/report.md` has a short list of points to check
   before the file is written (Summary counts, sort order, address sentence,
   trap ID of each line). `gcp.md` and `gcp-cloud-run.md` say to cite D15 only
