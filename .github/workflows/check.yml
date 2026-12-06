@@ -1,0 +1,98 @@
+name: check
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    # scripts/check.sh validates the version lines, the reference files, the
+    # evidence IDs, the report fixtures and the changed copies of the fixtures
+    # (the mutation tests). The repository has no other eval script.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sh scripts/check.sh
+
+  shellcheck:
+    # shellcheck is preinstalled on the ubuntu runners. The severity is the
+    # same as in scripts/check.sh.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: shellcheck --version
+      - run: git ls-files -z '*.sh' | xargs -0 shellcheck -S warning -x -P SCRIPTDIR
+
+  selftest-linux:
+    # Debian 13 has OpenSSL 3.5, so the setup script must find it and install
+    # only the missing tools. The job tests the setup script and the self-test.
+    # The self-test uses --offline: a public endpoint can fail for a reason
+    # that is not in this repository.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: debian:13
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Install git and the CA certificates for checkout
+        run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the tools with the setup script
+        run: sh scripts/setup/install-tools.sh --yes
+      - name: Check the tools
+        run: sh scripts/setup/check-tools.sh
+      - name: Run the self-test
+        run: sh scripts/selftest.sh --offline
+
+  selftest-windows:
+    # continue-on-error: the install path depends on winget, Scoop or
+    # Chocolatey on the runner. This was not measured, so a failure here does
+    # not fail the workflow. Remove the line when the job passes in CI.
+    runs-on: windows-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the tools with the setup script
+        run: ./scripts/setup/install-tools.ps1 -Yes
+      - name: Run the self-test
+        run: ./scripts/selftest.ps1 -Offline
+
+  pwsh-lint:
+    # Only the Error severity fails the job. Warnings are printed.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run PSScriptAnalyzer
+        shell: pwsh
+        run: |
+          Install-Module PSScriptAnalyzer -Scope CurrentUser -Force
+          $r = @(Invoke-ScriptAnalyzer -Path . -Recurse -Severity Warning,Error -ExcludeRule PSUseShouldProcessForStateChangingFunctions)
+          $r | Format-Table -AutoSize ScriptName, Line, Severity, RuleName | Out-String -Width 200 | Write-Output
+          $e = @($r | Where-Object Severity -eq 'Error')
+          Write-Output "$($r.Count) findings, $($e.Count) of severity Error"
+          if ($e.Count -gt 0) { exit 1 }

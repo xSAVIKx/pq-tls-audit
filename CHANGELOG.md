@@ -9,6 +9,10 @@ proxies, Kubernetes, more GCP load balancer types, and Azure and Cloudflare
 from documentation only. The last two list items give the fixes after two
 independent reviews of this branch.
 
+- CI. `.github/workflows/check.yml` runs `scripts/check.sh`, shellcheck, the
+  Linux and Windows self-tests with the setup scripts, and PSScriptAnalyzer on
+  each push and pull request. The README has a section for it.
+
 - Least-privilege access. `docs/permissions/gcp-custom-role.yaml` (tested on one
   GCP project) and `docs/permissions/aws-iam-policy.json` (not tested) list the
   rights that the skill commands need. The README keeps `ReadOnlyAccess` and

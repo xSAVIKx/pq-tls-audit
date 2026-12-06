@@ -427,6 +427,22 @@ The directory `evals/` has a small kit to test the skill.
 
 `scripts/check.sh` runs the checker over the fixtures.
 
+## Continuous integration
+
+The workflow `.github/workflows/check.yml` runs on each push and each pull
+request. It has these jobs:
+
+- `check` runs `scripts/check.sh`: the version lines, the reference files, the
+  evidence IDs, the report fixtures and the changed copies of the fixtures.
+- `shellcheck` runs shellcheck on each `*.sh` file.
+- `selftest-linux` runs `scripts/setup/install-tools.sh --yes` and
+  `scripts/selftest.sh --offline` in a `debian:13` container.
+- `selftest-windows` runs `scripts/setup/install-tools.ps1 -Yes` and
+  `scripts/selftest.ps1 -Offline` on `windows-latest`. A failure of this job
+  does not fail the workflow, because the install path was not measured.
+- `pwsh-lint` runs PSScriptAnalyzer on each `*.ps1` file. Only a finding of
+  severity Error fails the job.
+
 ## Files
 
 ```text
