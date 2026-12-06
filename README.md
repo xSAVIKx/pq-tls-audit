@@ -295,7 +295,7 @@ Add these entries only when you need them:
 | --- | --- |
 | `"Write"` | You want the report in a file, for example `./report.md`. Without it, the agent prints the report and cannot write the file. |
 | `"Bash(az:*)"` | Azure |
-| `"Bash(curl:*)"` | The Cloudflare API calls |
+| `"Bash(curl:*)"` | The Cloudflare API calls, and loading the skill from URLs |
 | `"Bash(wrangler:*)"` | Cloudflare Workers and tunnels, without an API token |
 | `"Bash(kubectl:*)"` | GKE Gateway objects and `kubernetes.md` |
 | `"Bash(docker:*)"` | The image checks, and OpenSSL in a container |
@@ -393,8 +393,11 @@ for my GCP project and the hostnames example.com and api.example.com.
 ```
 
 That file tells the agent to read `SKILL.md` of a fixed version from this
-repository. The agent needs a tool that can read a URL, or `curl`. If your
-agent has a permission allowlist, also permit that tool.
+repository. The agent gets each file with `curl -fsSL` first, because a URL
+read tool can summarize a page and drop required rules. It uses a URL read
+tool only if `curl` is not available or is refused. If your agent has a
+permission allowlist, permit `"Bash(curl:*)"`, or the URL read tool if
+`curl` is not available.
 
 ## A run with no person to answer
 
@@ -446,6 +449,9 @@ request. It has these jobs:
 ## Files
 
 ```text
+docs/permissions/
+  gcp-custom-role.yaml          least-privilege custom role for GCP (tested on one project)
+  aws-iam-policy.json           least-privilege IAM policy for AWS (not tested)
 scripts/
   check.sh                      checks of this repository
   check-report.sh               checks a report against report.md (python3)
