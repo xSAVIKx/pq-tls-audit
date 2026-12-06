@@ -1,0 +1,11 @@
+# Python and editor files
+__pycache__/
+*.pyc
+.DS_Store
+
+# An audit report contains account IDs and hostnames. Do not commit one.
+/report*.md
+/*-report.md
+
+# Output directories of local test scripts
+*-out/

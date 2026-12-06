@@ -62,7 +62,8 @@ A call from a function to an HTTPS endpoint is a `service-service` hop. Read
    configuration fact does not prove `PQ`.
 3. Each other runtime, and each function with `package` `Image`: status
    `UNKNOWN`, evidence type `-`. In the `Evidence` cell, write the runtime
-   and "measured for `python3.13` only".
+   and "measured for `python3.13` only". A function with `package` `Image`
+   has no runtime value. Write "package `Image`" for it.
 4. Write one row for each group of functions with the same runtime and the
    same rule, not one row for each function. Write the number of functions in
    the `From` cell.
@@ -71,7 +72,7 @@ A call from a function to an HTTPS endpoint is a `service-service` hop. Read
 
 | Trap ID | Condition | Priority |
 | --- | --- | --- |
-| `AWS-LAMBDA-CRYPTO-POLICY` | A function on the `python3.13` runtime uses the default OpenSSL configuration. Its outgoing TLS offers no ML-KEM group. The change: give the function an OpenSSL configuration file with `X25519MLKEM768` in the `Groups` line, and point `OPENSSL_CONF` to it. An empty file also removes the other limits of the configuration. | P2 |
+| `AWS-LAMBDA-CRYPTO-POLICY` | A function on the `python3.13` runtime uses the default OpenSSL configuration. Its outgoing TLS offers no ML-KEM group. The change: give the function an OpenSSL configuration file with `X25519MLKEM768` in the `Groups` line, and point `OPENSSL_CONF` to it. An empty file also removes the other limits of the configuration. | P1 for a call to an endpoint on the public internet, or if the destination is not known. P2 for a call in the AWS network. These are the priorities of `egress.md`. |
 
 ## Evidence
 

@@ -44,6 +44,12 @@ Call to SSL_CONF_cmd(-groups, X25519MLKEM768) failed
 Do these steps for each hostname. Replace `HOST` and, if necessary, the port.
 If the endpoint is an IP address with no hostname, remove `-servername HOST`.
 
+macOS has no `timeout` program. If `timeout` is not installed, use
+`gtimeout` in its place. Homebrew `coreutils` installs it. If `gtimeout` is
+also not installed, run each test without `timeout 30`. A test of an
+endpoint that does not answer then stops only when the connection attempt of
+the system stops.
+
 1. Run test A. It offers only `X25519MLKEM768`.
 
    ```sh
@@ -84,7 +90,7 @@ If the endpoint is an IP address with no hostname, remove `-servername HOST`.
 
 To make the output of a test shorter, you can add a pipe into `grep` with
 one `-e` for each text, for example
-`grep -e 'Negotiated TLS1.3 group' -e 'Peer Temp Key' -e 'Cipher is' -e 'Protocol' -e 'alert' -e 'closed'`.
+`grep -e 'Negotiated TLS1.3 group' -e 'Peer Temp Key' -e 'Cipher is' -e 'Protocol' -e 'alert' -e 'closed' -e 'error' -e 'errno'`.
 Do not put the character `|` in a `grep` pattern (rule 10 of `SKILL.md`).
 
 A test completes only when the line `New, ..., Cipher is ...` has a cipher
