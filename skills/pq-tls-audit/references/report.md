@@ -104,6 +104,16 @@ Rules for "Hop 3: service to service":
    endpoint. Do not write two rows with the same image and the same `To`
    cell.
 
+Before you write the file, check these points:
+
+1. Count the rows of each status in each hop table. Copy the counts into
+   "Summary". Count again after the last edit.
+2. Sort the rows of each table by provider, then by entry point name.
+3. Write the address sentence of "Not checked" (rule 6) if you tested a
+   hostname.
+4. Each line of "What to change" has the trap ID of its row. Write "no trap"
+   only for a row with `-` in its `Traps` cell.
+
 Rules for "What to change":
 
 1. Write one line for each finding, in the form of the format above.

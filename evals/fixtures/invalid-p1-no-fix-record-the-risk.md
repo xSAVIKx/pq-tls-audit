@@ -36,7 +36,7 @@
 
 ## What to change
 
-1. [P1] no trap - example-global-lb - Record the risk.
+1. [P1] GCP-DEFERRED - example-global-lb - Record the risk.
 2. [P3] CERT-CLASSICAL - all endpoints - No change is possible. Public certificate authorities issue no ML-DSA certificate for a website at the check date.
 3. [P3] TLS12-ACCEPTED - example-global-lb - Set the minimum TLS version of the SSL policy to TLS 1.3 if no client needs TLS 1.2.
 

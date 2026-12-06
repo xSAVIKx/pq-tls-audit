@@ -52,6 +52,7 @@ RULES = [
     ("CHANGE-FORMAT", "each 'What to change' line is 'N. [Px] trap - entry point - change', numbered in order"),
     ("CHANGE-ORDER", "the 'What to change' lines are sorted by priority"),
     ("CHANGE-TRAP", "the trap of a line is 'no trap' or a known trap ID"),
+    ("CHANGE-NOTRAP", "a line with 'no trap' names a row, and that row has no trap in its Traps cell"),
     ("P1-FIX", "a P1 line names a change; it does not say 'Record the risk' or that no setting changes the hop"),
     ("P1-TRAP", "a P1 line does not use a trap that has no P1 priority"),
     ("P1-ROW", "a P1 line names a row in a name cell, and that row is CLASSICAL or NO-TLS (or UNKNOWN with the trap "
@@ -445,6 +446,12 @@ def check(path, skill_dir, evidence_ids, traps, skill_version, match_version):
                     r.bad(i, "CHANGE-TRAP", "trap '%s' is not 'no trap' or a known trap ID" % trap)
                 changes.append((i, prio, trap, entry.strip("`"), change))
     for i, prio, trap, entry, change in changes:
+        if trap == "no trap" and entry.lower() != "all endpoints":
+            named = [row for name in HOP_TYPES for _, row in rows_of.get(name, []) if names_entry(row, entry)]
+            if not named:
+                r.bad(i, "CHANGE-NOTRAP", "'no trap' line: entry point '%s' is in no name cell of a row" % entry)
+            elif all(row["Traps"] != "-" for row in named):
+                r.bad(i, "CHANGE-NOTRAP", "'no trap' line, but the row of '%s' has a trap: write its trap ID" % entry)
         if prio != "P1":
             continue
         words = re.findall(r"[A-Za-z0-9_`=-]+", change)

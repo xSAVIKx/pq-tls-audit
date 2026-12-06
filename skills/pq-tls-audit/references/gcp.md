@@ -210,13 +210,16 @@ read `protocol`. Do rule 1 before rule 4.
 
 1. The backend is a serverless NEG (Cloud Run, Cloud Run functions, App
    Engine) or a backend bucket: the hop stays in the Google network. Status
-   `UNKNOWN`. Do not add a trap. The backend service of a serverless NEG
-   shows `protocol: HTTP` (D15). Do not use that value. This hop is not
-   `NO-TLS`. For a backend bucket, no handshake between the load balancer
-   and Cloud Storage is visible (D44), and the documentation says nothing
-   about this hop (D48). In the `Evidence` cell, write "no test from the
-   outside decides this hop (D44, D48)". A `PQ` client hop says nothing
-   about it.
+   `UNKNOWN`. Do not add a trap. This hop is not `NO-TLS`. A `PQ` client
+   hop says nothing about it.
+   - Serverless NEG: the backend service shows `protocol: HTTP`. Do not use
+     that value. In the `Evidence` cell, write "no test from the outside
+     decides this hop (D15)". Cite D15 only. D44 and D48 are not about a
+     serverless NEG.
+   - Backend bucket: no handshake between the load balancer and Cloud
+     Storage is visible (D44), and the documentation says nothing about this
+     hop (D48). In the `Evidence` cell, write "no test from the outside
+     decides this hop (D44, D48)".
 2. The backend is an internet NEG and the backend service `protocol` is
    `HTTP`: status `NO-TLS`, evidence type `config`. The hop can use the public
    internet. Add the trap `GCP-INTERNET-NEG`.

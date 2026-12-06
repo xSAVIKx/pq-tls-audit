@@ -9,6 +9,13 @@ proxies, Kubernetes, more GCP load balancer types, and Azure and Cloudflare
 from documentation only. The last two list items give the fixes after two
 independent reviews of this branch.
 
+- Report format. `references/report.md` has a short list of points to check
+  before the file is written (Summary counts, sort order, address sentence,
+  trap ID of each line). `gcp.md` and `gcp-cloud-run.md` say to cite D15 only
+  for a serverless NEG behind a load balancer, not D44 and D48. New rule
+  CHANGE-NOTRAP of `scripts/check-report.py`, with the fixture
+  `invalid-change-no-trap-id.md`. A full GCP run showed these faults.
+
 - Windows. `scripts/setup/check-tools.ps1`, `scripts/setup/install-tools.ps1`,
   `scripts/selftest.ps1` and `scripts/setup/lib.ps1` are PowerShell 7 versions
   of the shell scripts, with the same output and exit codes.
