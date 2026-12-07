@@ -39,7 +39,8 @@ The cache fill is the connection from the load balancer to the backend.
 Cloud CDN does not change it. Use the first rule that matches.
 
 1. A backend bucket: status `UNKNOWN`, as in rule 1 of `gcp.md`. Do not add a
-   trap.
+   trap. No handshake between the load balancer and Cloud Storage is
+   visible (D44).
 2. Each other backend: use the `edge-backend` rules of `gcp.md` for the
    backend service. Write "Cloud CDN" after the backend name in the `Backend`
    cell.
@@ -59,4 +60,4 @@ This file has no traps of its own. It uses `GCP-BACKEND` and
 
 ## Evidence
 
-This file uses D1, D7, D15, D17 and D18 of `evidence.md`.
+This file uses D1, D7, D15, D17, D18 and D44 of `evidence.md`.

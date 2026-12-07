@@ -1,8 +1,8 @@
 # OpenSSL tests
 
 Read this file in each mode. It gives the OpenSSL check, the tests for one
-endpoint, the rules to read the output, and the traps that come from the
-tests.
+endpoint, the rules to read the output, the rule for a hop that fails, and
+the traps that come from the tests.
 
 ## Check OpenSSL
 
@@ -118,7 +118,7 @@ Read the output with these rules.
 | --- | --- |
 | `Negotiated TLS1.3 group: X25519MLKEM768` (or another ML-KEM group) | The handshake used a post-quantum key exchange. |
 | A `Peer Temp Key:` line, for example `Peer Temp Key: X25519, 253 bits` or `Peer Temp Key: ECDH, prime256v1, 256 bits`, and no `Negotiated TLS1.3 group` line with an ML-KEM group | The handshake used a classical key exchange. |
-| `Negotiated TLS1.3 group: <NULL>` and `Cipher is (NONE)`, with `alert handshake failure`, with `closed`, or with a timeout | The test did not complete. The server refused the offered groups or the TLS version. |
+| `Negotiated TLS1.3 group: <NULL>` (OpenSSL 4.1.1: `Negotiated TLS1.3 group NID: 0`, D99) and `Cipher is (NONE)`, with `alert handshake failure`, with `closed`, or with a timeout | The test did not complete. The server refused the offered groups or the TLS version. |
 | A cipher name in the `Cipher is` line and `Protocol: TLSv1.2` in test C | The endpoint accepts TLS 1.2. A TLS 1.2 handshake is always classical. |
 | `Peer signature type: ecdsa_...` or `rsa_...` | The server proved its identity with a classical signature. |
 | `Public Key Algorithm: id-ecPublicKey` or `rsaEncryption` in test D | The certificate is classical. |
@@ -139,8 +139,10 @@ Limits of the test:
 
 1. The tests use TLS over TCP. They do not test HTTP/3 (QUIC).
 2. A load balancer that is less than 5 minutes old can give a wrong result.
-   A change of a TLS policy can need 2 minutes to apply. If the resource is
-   new, or the result is not the same as the configuration, test again later.
+   A change of a TLS policy needed between 18 seconds and 4 minutes
+   30 seconds in the measurements of the author (D46, D50). If the
+   resource is new, or the result is not the same as the configuration,
+   wait 5 minutes and test again.
 3. The tests send no client certificate. An endpoint that requires one
    (mutual TLS) can stop the handshake. That case was not measured. If no
    test completes and the configuration of the endpoint shows mutual TLS,
@@ -173,16 +175,53 @@ In a mode with cloud access, also find the owner of each endpoint.
 In `hostnames-only` mode, do not find the owner and do not write `edge-backend`
 rows.
 
+The tests reach one address of a hostname. A hostname can have more than one
+address, and the addresses can have different TLS settings. Write a line
+about this in "Not checked" only as `report.md` says: as a limit, not as a
+result of a DNS lookup that you did not run.
+
+## A hop that fails
+
+A hop where the TLS handshake fails negotiated no group, so
+it is not `CLASSICAL`. Signs: HTTP 502 or 503 from the proxy, the TLS alert
+`handshake_failure(40)`, `no shared cipher`, `no suitable key share`, or the
+Cloudflare error 525. An example is an ML-KEM-only group list that goes to a
+classical origin. Use these values for such a hop:
+
+1. Status: `UNKNOWN`.
+2. Evidence type: `measured`, because you measured the failure. Start the
+   `Evidence` cell with a test letter, `log:` or `capture:`. Add the note "the
+   handshake fails, traffic does not flow" at the end of the cell.
+3. Trap: `HANDSHAKE-FAILS`, priority P1 ("Traps from the tests").
+4. If you did not measure the failure, and a document only predicts it, do not
+   use this rule. Use the rule of the provider file.
+
 ## Traps from the tests
 
 | Trap ID | Condition | Priority |
 | --- | --- | --- |
-| `EDGE-NOT-YOURS` | The tested endpoint belongs to a third party. The change: find the origin of that third party and do the audit of it. | P1 |
+| `EDGE-NOT-YOURS` | The tested endpoint belongs to a third party. The change: find the origin of that third party and do the audit of it. | P1 if a row of that endpoint, of the hop to its origin or of its origin is `CLASSICAL` or `NO-TLS`, P3 if not |
 | `TLS12-ACCEPTED` | The endpoint accepts a TLS version older than 1.3. | P3 |
 | `CERT-CLASSICAL` | The certificate uses RSA or ECDSA. | P3 |
+| `HANDSHAKE-FAILS` | The TLS handshake of a hop fails, and the failure was measured (HTTP 502 or 503, alert 40, `no shared cipher`, error 525). The change: make the origin or the target accept a group that the client offers. Enable `X25519MLKEM768` on the origin to get `PQ`. A classical group in the list of the proxy restores traffic, and the hop is then `CLASSICAL`. | P1 |
+
+`EDGE-NOT-YOURS` is P1 only when the report has a `CLASSICAL` or `NO-TLS`
+row for the endpoint, for the hop to its origin or for its origin (`report.md`, priority
+P1). If each of those rows is `PQ` or `UNKNOWN`, the trap is for information
+and the line is P3.
+
+`HANDSHAKE-FAILS` goes with the status `UNKNOWN`, the evidence type
+`measured` and the note "the handshake fails, traffic does not flow" at the end
+of the `Evidence` cell ("A hop that fails"). A failed hop negotiated
+no group, so do not write `CLASSICAL`. A failed hop that clients use is P1,
+also when its status is `UNKNOWN`.
 
 `CERT-CLASSICAL` is for information. Public certificate authorities do not
 issue ML-DSA certificates for websites at the check date (2026-12-04), so
 there is no change to make. Put the trap in the `Traps` cell of each row where
 it is true. In "What to change", write one line for it with the entry point
 "all endpoints".
+
+## Evidence
+
+This file uses D46, D50 and D99 of `evidence.md`.

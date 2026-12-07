@@ -1,0 +1,30 @@
+# Custom role for the pq-tls-audit skill: read-only, list and get only.
+# Create it in one project:
+#   gcloud iam roles create pqTlsAuditReadOnly --project=PROJECT_ID \
+#     --file=docs/permissions/gcp-custom-role.yaml
+# Then give it to the service account or user that the agent uses.
+title: "pq-tls-audit read-only"
+description: "List the load balancer, NEG and Cloud Run resources that pq-tls-audit reads. No write permission. No secret payload."
+stage: GA
+includedPermissions:
+# gcp.md commands 1 to 5 (forwarding-rules, target proxies)
+- compute.forwardingRules.list
+- compute.globalForwardingRules.list
+- compute.targetHttpsProxies.list
+- compute.targetSslProxies.list
+- compute.targetTcpProxies.list
+- compute.targetHttpProxies.list
+# gcp.md commands 6 to 9 (url-maps, ssl-policies, backend-services, backend-buckets)
+- compute.urlMaps.list
+- compute.sslPolicies.list
+- compute.backendServices.list
+- compute.backendBuckets.list
+# gcp.md commands 10 and 11 (network-endpoint-groups list and list-network-endpoints)
+- compute.networkEndpointGroups.list
+- compute.networkEndpointGroups.get
+- compute.regionNetworkEndpointGroups.get
+- compute.globalNetworkEndpointGroups.get
+# gcp.md commands 12 and 13, gcp-cloud-run.md (run services and jobs list, services describe)
+- run.services.list
+- run.services.get
+- run.jobs.list

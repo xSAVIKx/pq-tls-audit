@@ -1,7 +1,7 @@
 {
   "name": "pq-tls-audit",
-  "version": "1.0.0",
-  "description": "Read-only audit of post-quantum TLS (ML-KEM) on GCP and AWS, hop by hop: client to edge, edge to backend, service to service.",
+  "version": "1.1.0",
+  "description": "Read-only audit of post-quantum TLS (ML-KEM), hop by hop: client to edge, edge to backend, service to service. Measured rules for GCP, AWS, Kubernetes and reverse proxies. Azure and Cloudflare from docs only.",
   "author": {
     "name": "Yurii Serhiichuk",
     "url": "https://serhiichuk.dev"

@@ -91,7 +91,8 @@ balancer. `gcp.md` gives the rows of that load balancer.
    trap.
 2. A load balancer to Cloud Run through a serverless NEG: use rule 1 of the
    `edge-backend` rules of `gcp.md`. Status `UNKNOWN`. No handshake is
-   visible for this hop (D15).
+   visible for this hop. Cite D15 only. Do not cite D44 or D48 (they are
+   about instance groups and backend buckets).
 
 The container cannot show the group of the client hop. A direct request
 gives the container `x-forwarded-proto: https` and no TLS data (D14). Through
