@@ -1,6 +1,6 @@
 # Post-quantum TLS audit report
 
-- Skill version: 1.0.0
+- Skill version: 1.1.0
 - Date (UTC): 2026-12-05
 - Mode: azure
 - Scope: subscription example-subscription, hostnames www.example.com and gw.example.com

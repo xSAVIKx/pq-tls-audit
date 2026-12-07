@@ -1,7 +1,7 @@
 <!-- expect: CLOUDRUN-IMAGE -->
 # Post-quantum TLS audit report
 
-- Skill version: 1.0.0
+- Skill version: 1.1.0
 - Date (UTC): 2026-12-05
 - Mode: gcp
 - Scope: project example-project, hostname app.example.com

@@ -1,7 +1,7 @@
 <!-- expect: BACKEND-PQ-CONFIG -->
 # Post-quantum TLS audit report
 
-- Skill version: 1.0.0
+- Skill version: 1.1.0
 - Date (UTC): 2026-12-05
 - Mode: kubernetes
 - Scope: cluster example-cluster, namespace example-shop, hostname shop.example.com

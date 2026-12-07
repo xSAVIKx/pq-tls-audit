@@ -1,13 +1,17 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 - 2026-12-07
 
-Planned as version 1.1.0.
+Optional tool setup and a self-test, an eval kit, least-privilege permission
+files, CI workflow, and new references: reverse proxies, Kubernetes, more GCP
+load balancer types, and Azure and Cloudflare from documentation only.
 
-Optional tool setup and a self-test, an eval kit, and new references: reverse
-proxies, Kubernetes, more GCP load balancer types, and Azure and Cloudflare
-from documentation only. The last two list items give the fixes after two
-independent reviews of this branch.
+- URL-fetched runs. `SKILL.md` rule 11 tells an agent that got the file from a
+  URL to get each reference file with `curl -fsSL` first, from the same base
+  URL and the same version tag only, because a URL read tool can summarize a
+  page and drop required rules. It uses the URL read tool only if `curl` is not
+  available or is refused. The README updates "Agents with no skill support"
+  and the `"Bash(curl:*)"` row of the allowlist table.
 
 - CI. `.github/workflows/check.yml` runs `scripts/check.sh`, shellcheck, the
   Linux and Windows self-tests with the setup scripts, and PSScriptAnalyzer on

@@ -4,7 +4,7 @@ description: Read-only audit of post-quantum TLS (ML-KEM, X25519MLKEM768 hybrid 
 license: MIT
 compatibility: Needs a shell with openssl 3.5 or later. On Windows, use WSL, Git Bash or PowerShell 7 (references/windows.md). Needs gcloud for GCP and aws for AWS. Azure needs az, and Cloudflare needs curl and an API token. Uses grep, date, jq and timeout (gtimeout on macOS). dig, docker, kubectl and wrangler are optional. Needs a file write tool only if the user wants the report in a file.
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
   author: Yurii Serhiichuk
   homepage: https://github.com/xSAVIKx/pq-tls-audit
 ---
@@ -15,7 +15,7 @@ Audit where TLS in one cloud setup uses a post-quantum key exchange and where
 it does not. Check each hop: client to edge, edge to backend, and service to
 service. Report only. Change nothing.
 
-Version: 1.0.0
+Version: 1.1.0
 
 ## Rules
 

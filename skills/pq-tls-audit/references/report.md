@@ -11,7 +11,7 @@ for it. In an empty list, write the word "none" in place of the list.
 ```markdown
 # Post-quantum TLS audit report
 
-- Skill version: 1.0.0
+- Skill version: 1.1.0
 - Date (UTC): YYYY-MM-DD
 - Mode: hostnames-only | <provider names with `+` between them>
 - Scope: <projects, account, Regions, hostnames>

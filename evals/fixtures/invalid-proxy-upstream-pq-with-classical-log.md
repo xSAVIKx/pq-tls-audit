@@ -1,7 +1,7 @@
 <!-- expect: MEASURED-PQ -->
 # Post-quantum TLS audit report
 
-- Skill version: 1.0.0
+- Skill version: 1.1.0
 - Date (UTC): 2026-12-05
 - Mode: proxies
 - Scope: nginx 1.30.8 on host example-vm, origin origin.example.com, hostname proxy.example.com
